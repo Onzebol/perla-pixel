@@ -4,11 +4,61 @@ import {
   createBoard,
   formatDimensionsCm,
   getPhysicalDimensions,
+  getShapedBoardOutline,
   hitTest,
   normalizeBoardConfig,
   type BoardConfig,
   type BoardSpec,
+  type RoundedPolygonVertex,
 } from './index';
+
+function isPointInsidePolygon(
+  x: number,
+  y: number,
+  polygon: readonly RoundedPolygonVertex[],
+): boolean {
+  let inside = false;
+  for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
+    const xi = polygon[i].x;
+    const yi = polygon[i].y;
+    const xj = polygon[j].x;
+    const yj = polygon[j].y;
+    const intersect = yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi;
+    if (intersect) inside = !inside;
+  }
+  return inside;
+}
+
+function minDistanceToPolygonEdges(
+  x: number,
+  y: number,
+  polygon: readonly RoundedPolygonVertex[],
+): number {
+  let minDist = Infinity;
+  for (let i = 0; i < polygon.length; i++) {
+    const a = polygon[i];
+    const b = polygon[(i + 1) % polygon.length];
+    const abx = b.x - a.x;
+    const aby = b.y - a.y;
+    const lenSq = abx * abx + aby * aby;
+    const t = lenSq > 0 ? Math.max(0, Math.min(1, ((x - a.x) * abx + (y - a.y) * aby) / lenSq)) : 0;
+    const px = a.x + t * abx;
+    const py = a.y + t * aby;
+    const dist = Math.hypot(x - px, y - py);
+    if (dist < minDist) minDist = dist;
+  }
+  return minDist;
+}
+
+function polygonArea(polygon: readonly RoundedPolygonVertex[]): number {
+  let sum = 0;
+  for (let i = 0; i < polygon.length; i++) {
+    const a = polygon[i];
+    const b = polygon[(i + 1) % polygon.length];
+    sum += a.x * b.y - b.x * a.y;
+  }
+  return Math.abs(sum) / 2;
+}
 
 function assertGraphConsistency(board: BoardSpec) {
   expect(board.pins.length).toBe(board.pinById.size);
@@ -212,5 +262,45 @@ describe('domain/boards — generadores de bases', () => {
 
     const maxiDims = getPhysicalDimensions(standard, 'maxi');
     expect(maxiDims.widthCm).toBeCloseTo(29, 5);
+  });
+
+  it('calcula contornos con forma real de corazón y estrella que contienen todos los pivotes con margen uniforme', () => {
+    expect(getShapedBoardOutline(createBoard({ kind: 'square-large' }))).toBeNull();
+    expect(getShapedBoardOutline(createBoard({ kind: 'hex-small' }))).toBeNull();
+    expect(getShapedBoardOutline(createBoard({ kind: 'circle-small' }))).toBeNull();
+
+    const cases: Array<{
+      config: BoardConfig;
+      expectedVertices: number;
+      maxFillRatio: number;
+    }> = [
+      { config: { kind: 'heart-small' }, expectedVertices: 10, maxFillRatio: 0.82 },
+      { config: { kind: 'heart-large' }, expectedVertices: 10, maxFillRatio: 0.82 },
+      { config: { kind: 'star-small' }, expectedVertices: 12, maxFillRatio: 0.65 },
+      { config: { kind: 'star-large' }, expectedVertices: 12, maxFillRatio: 0.65 },
+    ];
+
+    for (const { config, expectedVertices, maxFillRatio } of cases) {
+      const board = createBoard(config);
+      const outline = getShapedBoardOutline(board);
+      expect(outline, `Expected outline for ${config.kind}`).not.toBeNull();
+      expect(outline!).toHaveLength(expectedVertices);
+
+      for (const pin of board.pins) {
+        expect(
+          isPointInsidePolygon(pin.x, pin.y, outline!),
+          `Pin ${pin.id} on ${config.kind} should lie inside shaped outline`,
+        ).toBe(true);
+        const edgeDist = minDistanceToPolygonEdges(pin.x, pin.y, outline!);
+        expect(
+          edgeDist,
+          `Pin ${pin.id} on ${config.kind} too close to outline edge`,
+        ).toBeGreaterThanOrEqual(0.68);
+      }
+
+      // El contorno sigue la silueta real y no el rectángulo envolvente
+      const boxArea = (board.bounds.width + 1.44) * (board.bounds.height + 1.44);
+      expect(polygonArea(outline!) / boxArea).toBeLessThan(maxFillRatio);
+    }
   });
 });

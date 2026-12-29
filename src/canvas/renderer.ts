@@ -1,4 +1,4 @@
-import type { BoardSpec, Pin } from '../domain/boards';
+import { getShapedBoardOutline, type BoardSpec, type Pin } from '../domain/boards';
 import { getContrastInk, type BeadColor } from '../domain/color';
 import type { BeadMap, SymmetryMode, ViewMode } from '../domain/drawing';
 import { screenToWorld, worldToScreen, type Camera } from './camera';
@@ -64,6 +64,36 @@ function drawRoundedRectPath(
   ctx.closePath();
 }
 
+function traceRoundedPolygonPath(
+  ctx: CanvasRenderingContext2D,
+  vertices: ReadonlyArray<{ readonly x: number; readonly y: number; readonly radiusPx: number }>,
+) {
+  const n = vertices.length;
+  if (n < 3) return;
+  const last = vertices[n - 1];
+  const first = vertices[0];
+
+  ctx.beginPath();
+  ctx.moveTo((last.x + first.x) / 2, (last.y + first.y) / 2);
+
+  for (let i = 0; i < n; i++) {
+    const prev = vertices[(i - 1 + n) % n];
+    const curr = vertices[i];
+    const next = vertices[(i + 1) % n];
+    const dPrev = Math.hypot(curr.x - prev.x, curr.y - prev.y);
+    const dNext = Math.hypot(next.x - curr.x, next.y - curr.y);
+    const maxR = Math.min(dPrev, dNext) * 0.45;
+    const r = Math.min(curr.radiusPx, maxR);
+    if (r > 0.5) {
+      ctx.arcTo(curr.x, curr.y, next.x, next.y, r);
+    } else {
+      ctx.lineTo(curr.x, curr.y);
+    }
+  }
+
+  ctx.closePath();
+}
+
 function drawBoardBackdrop(ctx: CanvasRenderingContext2D, board: BoardSpec, camera: Camera) {
   const { bounds } = board;
   const pad = 0.68;
@@ -80,7 +110,17 @@ function drawBoardBackdrop(ctx: CanvasRenderingContext2D, board: BoardSpec, came
   ctx.strokeStyle = BOARD_BASE_STROKE;
   ctx.lineWidth = 1.5;
 
-  if (board.geometry === 'circle') {
+  const shapedOutline = getShapedBoardOutline(board);
+  if (shapedOutline) {
+    const screenVerts = shapedOutline.map((v) => {
+      const pt = worldToScreen(camera, v.x, v.y);
+      return { x: pt.x, y: pt.y, radiusPx: v.radius * camera.scale };
+    });
+    traceRoundedPolygonPath(ctx, screenVerts);
+    ctx.fill();
+    ctx.shadowColor = 'transparent';
+    ctx.stroke();
+  } else if (board.geometry === 'circle') {
     const center = worldToScreen(camera, bounds.centerX, bounds.centerY);
     const radius = (bounds.width / 2 + 0.35) * camera.scale;
     ctx.beginPath();
