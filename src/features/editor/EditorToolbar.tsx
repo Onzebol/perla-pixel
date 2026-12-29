@@ -7,6 +7,7 @@ import {
   EyedropperIcon,
   HandIcon,
   LineIcon,
+  MoveDesignIcon,
   PencilIcon,
   RectIcon,
   SymmetryIcon,
@@ -20,6 +21,7 @@ const TOOLS: ReadonlyArray<{
 }> = [
   { id: 'pencil', label: 'Lápiz', shortcut: 'B', Icon: PencilIcon },
   { id: 'pan', label: 'Mover', shortcut: 'H', Icon: HandIcon },
+  { id: 'move-design', label: 'Desplazar', shortcut: 'M', Icon: MoveDesignIcon },
   { id: 'eraser', label: 'Borrador', shortcut: 'E', Icon: EraserIcon },
   { id: 'fill', label: 'Relleno', shortcut: 'G', Icon: BucketIcon },
   { id: 'eyedropper', label: 'Gotero', shortcut: 'I', Icon: EyedropperIcon },
@@ -39,11 +41,15 @@ export function EditorToolbar() {
   const tool = useEditorStore((s) => s.tool);
   const shapeFilled = useEditorStore((s) => s.shapeFilled);
   const symmetry = useEditorStore((s) => s.symmetry);
+  const hasBeads = useEditorStore((s) => Object.keys(s.beads).length > 0);
   const setTool = useEditorStore((s) => s.setTool);
   const setShapeFilled = useEditorStore((s) => s.setShapeFilled);
   const setSymmetry = useEditorStore((s) => s.setSymmetry);
+  const nudgeDesign = useEditorStore((s) => s.nudgeDesign);
+  const centerDesign = useEditorStore((s) => s.centerDesign);
 
   const isClosedShape = tool === 'rectangle' || tool === 'circle';
+  const isMoveDesign = tool === 'move-design';
 
   return (
     <aside className="tool-rail" aria-label="Herramientas de dibujo">
@@ -63,6 +69,66 @@ export function EditorToolbar() {
           </button>
         ))}
       </div>
+
+      {isMoveDesign && (
+        <div
+          className="tool-suboption move-design-controls"
+          role="group"
+          aria-label="Mover diseño completo"
+        >
+          <div className="nudge-grid">
+            <button
+              type="button"
+              className="mini-toggle"
+              aria-label="Mover diseño a la izquierda"
+              title="Izquierda (←)"
+              disabled={!hasBeads}
+              onClick={() => nudgeDesign(-1, 0)}
+            >
+              ←
+            </button>
+            <button
+              type="button"
+              className="mini-toggle"
+              aria-label="Mover diseño arriba"
+              title="Arriba (↑)"
+              disabled={!hasBeads}
+              onClick={() => nudgeDesign(0, -1)}
+            >
+              ↑
+            </button>
+            <button
+              type="button"
+              className="mini-toggle"
+              aria-label="Mover diseño abajo"
+              title="Abajo (↓)"
+              disabled={!hasBeads}
+              onClick={() => nudgeDesign(0, 1)}
+            >
+              ↓
+            </button>
+            <button
+              type="button"
+              className="mini-toggle"
+              aria-label="Mover diseño a la derecha"
+              title="Derecha (→)"
+              disabled={!hasBeads}
+              onClick={() => nudgeDesign(1, 0)}
+            >
+              →
+            </button>
+          </div>
+          <button
+            type="button"
+            className="mini-toggle is-active"
+            title="Centrar diseño automáticamente en la placa"
+            disabled={!hasBeads}
+            onClick={centerDesign}
+          >
+            Centrar
+          </button>
+        </div>
+      )}
 
       {isClosedShape && (
         <div className="tool-suboption" role="group" aria-label="Estilo de forma">

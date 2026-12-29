@@ -31,6 +31,7 @@ type InteractionMode =
   | 'pinch-cooldown'
   | 'tracing-drag'
   | 'tracing-pinch'
+  | 'move-design'
   | 'draw'
   | 'erase'
   | 'shape';
@@ -98,6 +99,7 @@ export function BoardCanvas({ onOpenTracingModal }: BoardCanvasProps) {
 
   const beginStroke = useEditorStore((s) => s.beginStroke);
   const paintPins = useEditorStore((s) => s.paintPins);
+  const previewMoveDesign = useEditorStore((s) => s.previewMoveDesign);
   const endStroke = useEditorStore((s) => s.endStroke);
   const cancelStroke = useEditorStore((s) => s.cancelStroke);
   const applyFill = useEditorStore((s) => s.applyFill);
@@ -243,7 +245,7 @@ export function BoardCanvas({ onOpenTracingModal }: BoardCanvasProps) {
 
     const activeColor = colorMap.get(activeColorId);
     const hoverPins =
-      hoverPinRef.current && tool !== 'pan' && !isAdjustingTracing
+      hoverPinRef.current && tool !== 'pan' && tool !== 'move-design' && !isAdjustingTracing
         ? getSymmetryPins(board, hoverPinRef.current, symmetry)
         : [];
 
@@ -360,7 +362,11 @@ export function BoardCanvas({ onOpenTracingModal }: BoardCanvasProps) {
 
     // 2+ fingers active -> pinch-zoom + 2-finger pan (tracing image if adjusting, else board camera)
     if (pointersRef.current.size >= 2) {
-      if (interactionRef.current.mode === 'draw' || interactionRef.current.mode === 'erase') {
+      if (
+        interactionRef.current.mode === 'draw' ||
+        interactionRef.current.mode === 'erase' ||
+        interactionRef.current.mode === 'move-design'
+      ) {
         cancelStroke();
       }
       if (interactionRef.current.mode === 'shape') {
@@ -407,6 +413,21 @@ export function BoardCanvas({ onOpenTracingModal }: BoardCanvasProps) {
     if (isAdjustingTracing && isLeft) {
       interactionRef.current = {
         mode: 'tracing-drag',
+        pointerId: e.pointerId,
+        lastScreenX: e.clientX,
+        lastScreenY: e.clientY,
+        lastPin: null,
+        shapeStartPin: null,
+        shapeCurrentPin: null,
+      };
+      setIsPanning(true);
+      return;
+    }
+
+    if (isLeft && tool === 'move-design') {
+      beginStroke();
+      interactionRef.current = {
+        mode: 'move-design',
         pointerId: e.pointerId,
         lastScreenX: e.clientX,
         lastScreenY: e.clientY,
@@ -559,6 +580,13 @@ export function BoardCanvas({ onOpenTracingModal }: BoardCanvasProps) {
       return;
     }
 
+    if (interaction.mode === 'move-design' && interaction.pointerId === e.pointerId) {
+      const dxWorld = (e.clientX - interaction.lastScreenX) / camera.scale;
+      const dyWorld = (e.clientY - interaction.lastScreenY) / camera.scale;
+      previewMoveDesign(dxWorld, dyWorld);
+      return;
+    }
+
     if (interaction.mode === 'tracing-drag' && interaction.pointerId === e.pointerId) {
       const dx = e.clientX - interaction.lastScreenX;
       const dy = e.clientY - interaction.lastScreenY;
@@ -658,8 +686,15 @@ export function BoardCanvas({ onOpenTracingModal }: BoardCanvasProps) {
 
     if (interaction.pointerId !== pointerId) return;
 
-    if (interaction.mode === 'draw' || interaction.mode === 'erase') {
+    if (
+      interaction.mode === 'draw' ||
+      interaction.mode === 'erase' ||
+      interaction.mode === 'move-design'
+    ) {
       endStroke();
+      if (interaction.mode === 'move-design') {
+        setIsPanning(false);
+      }
     } else if (
       interaction.mode === 'shape' &&
       interaction.shapeStartPin &&
@@ -705,7 +740,7 @@ export function BoardCanvas({ onOpenTracingModal }: BoardCanvasProps) {
 
   const cursorClass = isPanning
     ? 'cursor-grabbing'
-    : spacePressed || tool === 'pan' || isAdjustingTracing
+    : spacePressed || tool === 'pan' || tool === 'move-design' || isAdjustingTracing
       ? 'cursor-grab'
       : tool === 'eyedropper'
         ? 'cursor-eyedropper'

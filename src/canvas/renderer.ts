@@ -459,6 +459,28 @@ function holeRForPill(scale: number): number {
   return scale * 0.22;
 }
 
+function traceBeadOutlinePath(
+  ctx: CanvasRenderingContext2D,
+  sx: number,
+  sy: number,
+  scale: number,
+  viewMode: ViewMode,
+  isRectangularGrid: boolean,
+  radiusFactor: number,
+) {
+  if (isRectangularGrid && viewMode === 'flat') {
+    const half = Math.max(2, scale * radiusFactor);
+    ctx.beginPath();
+    ctx.rect(sx - half, sy - half, half * 2, half * 2);
+  } else if (isRectangularGrid && viewMode === 'ironed') {
+    const half = Math.max(2, scale * radiusFactor);
+    drawRoundedRectPath(ctx, sx - half, sy - half, half * 2, half * 2, scale * 0.2);
+  } else {
+    ctx.beginPath();
+    ctx.arc(sx, sy, Math.max(2.5, scale * radiusFactor), 0, Math.PI * 2);
+  }
+}
+
 export function renderBoard(ctx: CanvasRenderingContext2D, options: RenderBoardOptions): void {
   const {
     board,
@@ -523,8 +545,8 @@ export function renderBoard(ctx: CanvasRenderingContext2D, options: RenderBoardO
         drawPaintedBead(ctx, sx, sy, scale, color, viewMode, showSymbols, isRectangularGrid);
         if (isHighlighted && scale >= 8) {
           ctx.save();
-          ctx.beginPath();
-          ctx.arc(sx, sy, Math.max(2.5, scale * 0.5), 0, Math.PI * 2);
+          const factor = viewMode === 'ironed' ? 0.5 : viewMode === 'flat' ? 0.48 : 0.5;
+          traceBeadOutlinePath(ctx, sx, sy, scale, viewMode, isRectangularGrid, factor);
           ctx.strokeStyle = '#0F766E';
           ctx.lineWidth = Math.max(1.5, scale * 0.075);
           ctx.stroke();
@@ -553,7 +575,7 @@ export function renderBoard(ctx: CanvasRenderingContext2D, options: RenderBoardO
   if (previewPinIds.length > 0 && previewColorHex) {
     ctx.save();
     ctx.globalAlpha = 0.68;
-    const r = Math.max(2, scale * 0.44);
+    const previewFactor = viewMode === 'ironed' ? 0.49 : viewMode === 'flat' ? 0.47 : 0.44;
     for (const id of previewPinIds) {
       const pin = board.pinById.get(id);
       if (!pin) continue;
@@ -562,8 +584,7 @@ export function renderBoard(ctx: CanvasRenderingContext2D, options: RenderBoardO
       }
       const sx = camera.offsetX + pin.x * scale;
       const sy = camera.offsetY + pin.y * scale;
-      ctx.beginPath();
-      ctx.arc(sx, sy, r, 0, Math.PI * 2);
+      traceBeadOutlinePath(ctx, sx, sy, scale, viewMode, isRectangularGrid, previewFactor);
       ctx.fillStyle = previewColorHex;
       ctx.fill();
       ctx.strokeStyle = '#0F172A';
@@ -575,7 +596,7 @@ export function renderBoard(ctx: CanvasRenderingContext2D, options: RenderBoardO
 
   // Hover highlight (active pin + mirrored pins when symmetry is enabled)
   if (hoverPins.length > 0) {
-    const ringRadius = Math.max(3, scale * 0.49);
+    const hoverFactor = viewMode === 'ironed' ? 0.5 : viewMode === 'flat' ? 0.48 : 0.49;
     ctx.save();
     for (let i = 0; i < hoverPins.length; i++) {
       const pin = hoverPins[i];
@@ -583,14 +604,12 @@ export function renderBoard(ctx: CanvasRenderingContext2D, options: RenderBoardO
       const sy = camera.offsetY + pin.y * scale;
       const isPrimary = i === 0;
 
-      ctx.beginPath();
-      ctx.arc(sx, sy, ringRadius, 0, Math.PI * 2);
+      traceBeadOutlinePath(ctx, sx, sy, scale, viewMode, isRectangularGrid, hoverFactor);
       ctx.strokeStyle = 'rgba(255, 255, 255, 0.92)';
       ctx.lineWidth = isPrimary ? 3.5 : 2.5;
       ctx.stroke();
 
-      ctx.beginPath();
-      ctx.arc(sx, sy, ringRadius, 0, Math.PI * 2);
+      traceBeadOutlinePath(ctx, sx, sy, scale, viewMode, isRectangularGrid, hoverFactor);
       ctx.strokeStyle = isEraserActive ? '#DC2626' : isPrimary ? '#0F766E' : '#14B8A6';
       ctx.lineWidth = isPrimary ? 2 : 1.5;
       if (!isPrimary) ctx.setLineDash([3, 2]);

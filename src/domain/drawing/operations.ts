@@ -1,7 +1,15 @@
 import { hitTest, type BoardSpec, type Pin } from '../boards';
 
 export type DrawingTool =
-  'pencil' | 'eraser' | 'fill' | 'eyedropper' | 'line' | 'rectangle' | 'circle' | 'pan';
+  | 'pencil'
+  | 'eraser'
+  | 'fill'
+  | 'eyedropper'
+  | 'line'
+  | 'rectangle'
+  | 'circle'
+  | 'pan'
+  | 'move-design';
 
 export type SymmetryMode = 'none' | 'horizontal' | 'vertical' | 'quad';
 
@@ -313,4 +321,78 @@ export function adaptDrawingToBoard(
   }
 
   return adapted;
+}
+
+/**
+ * Desplaza todo el diseño `(dx, dy)` en unidades de pivote sobre la placa actual.
+ * En placas cuadradas desplaza exactamente por columna/fila; en hexagonales/circulares
+ * proyecta al pivote físico más cercano.
+ */
+export function shiftBeadsOnBoard(
+  board: BoardSpec,
+  beads: BeadMap,
+  dx: number,
+  dy: number,
+): Record<string, string> {
+  if (dx === 0 && dy === 0) {
+    return { ...beads };
+  }
+
+  const isRectangular = board.cols !== undefined && board.rows !== undefined;
+  const shiftX = isRectangular ? Math.round(dx) : dx;
+  const shiftY = isRectangular ? Math.round(dy) : dy;
+  if (shiftX === 0 && shiftY === 0) {
+    return { ...beads };
+  }
+
+  const shifted: Record<string, string> = {};
+  for (const [pinId, colorId] of Object.entries(beads)) {
+    const pin = board.pinById.get(pinId);
+    if (!pin) continue;
+
+    if (isRectangular && pin.col !== undefined && pin.row !== undefined) {
+      const targetId = `${pin.col + shiftX},${pin.row + shiftY}`;
+      if (board.pinById.has(targetId)) {
+        shifted[targetId] = colorId;
+      }
+    } else {
+      const target = hitTest(board, pin.x + shiftX, pin.y + shiftY, 0.55);
+      if (target && !(target.id in shifted)) {
+        shifted[target.id] = colorId;
+      }
+    }
+  }
+
+  return shifted;
+}
+
+/**
+ * Centra automáticamente todo el diseño pintado respecto al centro geométrico de la placa.
+ */
+export function centerBeadsOnBoard(board: BoardSpec, beads: BeadMap): Record<string, string> {
+  const entries = Object.entries(beads);
+  if (entries.length === 0) return {};
+
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minY = Infinity;
+  let maxY = -Infinity;
+
+  for (const [pinId] of entries) {
+    const pin = board.pinById.get(pinId);
+    if (!pin) continue;
+    if (pin.x < minX) minX = pin.x;
+    if (pin.x > maxX) maxX = pin.x;
+    if (pin.y < minY) minY = pin.y;
+    if (pin.y > maxY) maxY = pin.y;
+  }
+
+  if (!Number.isFinite(minX)) return { ...beads };
+
+  const drawingCenterX = (minX + maxX) / 2;
+  const drawingCenterY = (minY + maxY) / 2;
+  const dx = board.bounds.centerX - drawingCenterX;
+  const dy = board.bounds.centerY - drawingCenterY;
+
+  return shiftBeadsOnBoard(board, beads, dx, dy);
 }

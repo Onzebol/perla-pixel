@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { App } from './App';
 import { BUILTIN_PALETTES_MAP } from './domain/color';
 import { encodeProjectToShareToken } from './domain/project';
-import { useEditorStore, usePaletteStore, useTracingStore } from './store';
+import { useEditorStore, usePaletteStore, useProjectsStore, useTracingStore } from './store';
 
 describe('App — editor interactivo, selector de bases y paletas', () => {
   beforeEach(() => {
@@ -12,6 +12,7 @@ describe('App — editor interactivo, selector de bases y paletas', () => {
     useEditorStore.getState().resetEditor();
     usePaletteStore.getState().resetPalettes();
     useTracingStore.getState().clearImage();
+    useProjectsStore.getState().resetProjectsStore();
   });
 
   it('muestra la cabecera, herramientas, paleta inicial y lienzo de Perla Pixel', () => {
@@ -173,9 +174,9 @@ describe('App — editor interactivo, selector de bases y paletas', () => {
 
     const { unmount } = render(<App />);
 
-    await user.click(screen.getByRole('button', { name: /Compartir/i }));
+    await user.click(screen.getByRole('button', { name: /Exportar/i }));
     expect(
-      screen.getByRole('dialog', { name: /Compartir diseño mediante enlace/i }),
+      screen.getByRole('dialog', { name: /Compartir, exportar e imprimir 1:1/i }),
     ).toBeInTheDocument();
 
     const shareInput = screen.getByLabelText(
@@ -184,15 +185,45 @@ describe('App — editor interactivo, selector de bases y paletas', () => {
     expect(shareInput.value).toContain('#p=1.');
     const generatedHash = new URL(shareInput.value).hash;
 
+    // También verificamos la pestaña de impresión 1:1 con regla de 5 cm
+    await user.click(screen.getByRole('tab', { name: /Imprimir 1:1/i }));
+    expect(screen.getByText(/Escala física real 1:1/i)).toBeInTheDocument();
+    expect(screen.getByText(/regla de calibración de 5 cm/i)).toBeInTheDocument();
+
     // Simulamos abrir ese mismo enlace en una sesión limpia
     unmount();
     useEditorStore.getState().resetEditor();
+    useProjectsStore.getState().resetProjectsStore();
     window.history.replaceState(null, '', `/${generatedHash}`);
 
     render(<App />);
     expect(useEditorStore.getState().board.id).toBe('heart-small');
     expect(useEditorStore.getState().beads).toEqual({ '7,6': '05', '7,7': '05' });
     expect(screen.getByText(/Diseño compartido cargado \(2 cuentas\)/i)).toBeInTheDocument();
+  });
+
+  it('guarda un diseño en la galería local y lo recupera automáticamente al recargar', async () => {
+    const user = userEvent.setup();
+    useEditorStore.getState().changeBoard({ kind: 'square-small' }, 'clear');
+    useEditorStore.getState().paintPins(['3,3', '4,4'], '08');
+
+    const { unmount } = render(<App />);
+
+    await user.click(screen.getByRole('button', { name: /Proyectos/i }));
+    expect(
+      screen.getByRole('dialog', { name: /Mis diseños y archivos \.perlapixel/i }),
+    ).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Guardar ahora' }));
+    expect(await screen.findByText(/Proyecto guardado en tu galería local/i)).toBeInTheDocument();
+
+    // Simulamos recarga del navegador (editor limpio -> recupera desde autosave local)
+    unmount();
+    useEditorStore.getState().resetEditor();
+
+    render(<App />);
+    expect(useEditorStore.getState().board.id).toBe('square-small');
+    expect(useEditorStore.getState().beads).toEqual({ '3,3': '08', '4,4': '08' });
   });
 
   it('pide confirmación antes de sobrescribir un dibujo en curso al abrir un enlace compartido', async () => {

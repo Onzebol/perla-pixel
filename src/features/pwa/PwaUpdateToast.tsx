@@ -1,5 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { useRegisterSW } from 'virtual:pwa-register/react';
+import { saveActiveAutosave } from '../../domain/project';
+import { getActivePalette, useEditorStore, usePaletteStore, useProjectsStore } from '../../store';
 
 const UPDATE_CHECK_INTERVAL_MS = 30 * 60 * 1000;
 
@@ -64,6 +66,22 @@ export function PwaUpdateToast() {
               type="button"
               className="btn btn-primary btn-sm"
               onClick={() => {
+                const editor = useEditorStore.getState();
+                if (Object.keys(editor.beads).length > 0) {
+                  const palette = getActivePalette(usePaletteStore.getState());
+                  const proj = useProjectsStore.getState();
+                  saveActiveAutosave({
+                    id: proj.currentProjectId,
+                    name: proj.currentProjectName,
+                    createdAt: proj.currentCreatedAt,
+                    updatedAt: new Date().toISOString(),
+                    boardConfig: editor.boardConfig,
+                    beadSize: editor.beadSize,
+                    paletteId: palette.id,
+                    ...(palette.isCustom ? { customPalette: palette } : {}),
+                    beads: { ...editor.beads },
+                  });
+                }
                 void updateServiceWorker(true);
               }}
             >

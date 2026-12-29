@@ -2,21 +2,31 @@ import { useCallback, useEffect, useState } from 'react';
 import './App.css';
 import type { DrawingTool } from './domain/drawing';
 import {
+  clearActiveAutosave,
   decodeProjectFromShareToken,
   extractShareTokenFromHash,
+  loadActiveAutosave,
+  saveActiveAutosave,
   type SharedProjectData,
 } from './domain/project';
 import { BoardPickerModal } from './features/board-picker';
 import { BoardCanvas, ConfirmDialog, EditorToolbar, PaletteDock, TopBar } from './features/editor';
-import { ShareModal } from './features/export-print';
+import { ExportPrintModal, ProjectsModal } from './features/export-print';
 import { PaletteManagerModal } from './features/palette';
-import { PwaUpdateToast } from './features/pwa';
+import { PwaUpdateToast, useWakeLock } from './features/pwa';
 import { TracingImageModal } from './features/tracing';
-import { getActivePalette, useEditorStore, usePaletteStore, useTracingStore } from './store';
+import {
+  getActivePalette,
+  useEditorStore,
+  usePaletteStore,
+  useProjectsStore,
+  useTracingStore,
+} from './store';
 
 const TOOL_SHORTCUTS: Record<string, DrawingTool> = {
   b: 'pencil',
   h: 'pan',
+  m: 'move-design',
   e: 'eraser',
   g: 'fill',
   i: 'eyedropper',
@@ -34,7 +44,7 @@ function clearUrlHash() {
   }
 }
 
-function applySharedProjectToStores(project: SharedProjectData) {
+function applySharedProjectToStores(project: SharedProjectData, name?: string) {
   const paletteStore = usePaletteStore.getState();
   if (project.customPalette) {
     paletteStore.importCustomPalette(project.customPalette);
@@ -49,7 +59,10 @@ function applySharedProjectToStores(project: SharedProjectData) {
     beads: project.beads,
   });
 
-  // Ensure active color belongs to the loaded palette
+  if (name) {
+    useProjectsStore.getState().setCurrentMeta({ name });
+  }
+
   const activePalette = getActivePalette(usePaletteStore.getState());
   const firstColor = activePalette.colors[0];
   if (firstColor && !activePalette.colors.some((c) => c.id === editorStore.activeColorId)) {
@@ -62,56 +75,126 @@ interface InitialShareBoot {
   notice: { kind: 'success' | 'error'; text: string } | null;
 }
 
-function consumeInitialShareHash(): InitialShareBoot {
+function consumeInitialBootState(): InitialShareBoot {
   if (typeof window === 'undefined') {
     return { pending: null, notice: null };
   }
+
+  // 1. Check incoming shared URL (#p=...)
   const token = extractShareTokenFromHash(window.location.hash);
-  if (!token) {
-    return { pending: null, notice: null };
+  if (token) {
+    const decoded = decodeProjectFromShareToken(token);
+    clearUrlHash();
+
+    if (!decoded.ok) {
+      return { pending: null, notice: { kind: 'error', text: decoded.error } };
+    }
+
+    const existingCount = Object.keys(useEditorStore.getState().beads).length;
+    if (existingCount > 0) {
+      return { pending: decoded.project, notice: null };
+    }
+
+    applySharedProjectToStores(decoded.project, 'Diseño compartido');
+    const count = Object.keys(decoded.project.beads).length;
+    return {
+      pending: null,
+      notice: {
+        kind: 'success',
+        text: `Diseño compartido cargado (${count} ${count === 1 ? 'cuenta' : 'cuentas'}).`,
+      },
+    };
   }
 
-  const decoded = decodeProjectFromShareToken(token);
-  clearUrlHash();
-
-  if (!decoded.ok) {
-    return { pending: null, notice: { kind: 'error', text: decoded.error } };
+  // 2. Otherwise recover autosaved project if editor is currently clean
+  if (Object.keys(useEditorStore.getState().beads).length === 0) {
+    const autosaved = loadActiveAutosave();
+    if (autosaved && Object.keys(autosaved.beads).length > 0) {
+      applySharedProjectToStores(autosaved);
+      useProjectsStore.getState().setCurrentMeta({
+        id: autosaved.id,
+        name: autosaved.name,
+        createdAt: autosaved.createdAt,
+      });
+    }
   }
 
-  const existingCount = Object.keys(useEditorStore.getState().beads).length;
-  if (existingCount > 0) {
-    return { pending: decoded.project, notice: null };
-  }
-
-  applySharedProjectToStores(decoded.project);
-  const count = Object.keys(decoded.project.beads).length;
-  return {
-    pending: null,
-    notice: {
-      kind: 'success',
-      text: `Diseño compartido cargado (${count} ${count === 1 ? 'cuenta' : 'cuentas'}).`,
-    },
-  };
+  return { pending: null, notice: null };
 }
 
 export function App() {
-  const [initialShare] = useState<InitialShareBoot>(consumeInitialShareHash);
+  // Keep phone/tablet screen awake while Perla Pixel is open
+  useWakeLock(true);
+
+  const [initialBoot] = useState<InitialShareBoot>(consumeInitialBootState);
   const [boardPickerOpen, setBoardPickerOpen] = useState(false);
+  const [projectsModalOpen, setProjectsModalOpen] = useState(false);
   const [tracingModalOpen, setTracingModalOpen] = useState(false);
-  const [shareModalOpen, setShareModalOpen] = useState(false);
+  const [exportModalOpen, setExportModalOpen] = useState(false);
   const [paletteManagerTab, setPaletteManagerTab] = useState<
     'brands' | 'inventory' | 'custom' | null
   >(null);
   const [clearConfirmOpen, setClearConfirmOpen] = useState(false);
   const [pendingSharedProject, setPendingSharedProject] = useState<SharedProjectData | null>(
-    initialShare.pending,
+    initialBoot.pending,
   );
   const [shareNotice, setShareNotice] = useState<{
     kind: 'success' | 'error';
     text: string;
-  } | null>(initialShare.notice);
+  } | null>(initialBoot.notice);
 
+  const boardConfig = useEditorStore((s) => s.boardConfig);
+  const beadSize = useEditorStore((s) => s.beadSize);
+  const beads = useEditorStore((s) => s.beads);
   const clearBoard = useEditorStore((s) => s.clearBoard);
+
+  const activePaletteId = usePaletteStore((s) => s.activePaletteId);
+  const customPalettes = usePaletteStore((s) => s.customPalettes);
+
+  // Automatic local persistence whenever the active design changes + synchronous flush on reload/update
+  useEffect(() => {
+    if (Object.keys(beads).length === 0) {
+      clearActiveAutosave();
+      return;
+    }
+
+    const flushSync = () => {
+      const editor = useEditorStore.getState();
+      if (Object.keys(editor.beads).length === 0) return;
+      const palette = getActivePalette(usePaletteStore.getState());
+      const proj = useProjectsStore.getState();
+      saveActiveAutosave({
+        id: proj.currentProjectId,
+        name: proj.currentProjectName,
+        createdAt: proj.currentCreatedAt,
+        updatedAt: new Date().toISOString(),
+        boardConfig: editor.boardConfig,
+        beadSize: editor.beadSize,
+        paletteId: palette.id,
+        ...(palette.isCustom ? { customPalette: palette } : {}),
+        beads: { ...editor.beads },
+      });
+    };
+
+    const timer = window.setTimeout(() => {
+      const palette = getActivePalette({ activePaletteId, customPalettes });
+      void useProjectsStore.getState().saveSnapshot({
+        boardConfig,
+        beadSize,
+        paletteId: palette.id,
+        ...(palette.isCustom ? { customPalette: palette } : {}),
+        beads: { ...beads },
+      });
+    }, 450);
+
+    window.addEventListener('pagehide', flushSync);
+    window.addEventListener('beforeunload', flushSync);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener('pagehide', flushSync);
+      window.removeEventListener('beforeunload', flushSync);
+    };
+  }, [activePaletteId, beadSize, beads, boardConfig, customPalettes]);
 
   const handleOpenTracing = () => {
     const tracing = useTracingStore.getState();
@@ -140,7 +223,7 @@ export function App() {
       return;
     }
 
-    applySharedProjectToStores(decoded.project);
+    applySharedProjectToStores(decoded.project, 'Diseño compartido');
     const count = Object.keys(decoded.project.beads).length;
     setShareNotice({
       kind: 'success',
@@ -193,12 +276,35 @@ export function App() {
         !mod &&
         !e.altKey &&
         !boardPickerOpen &&
+        !projectsModalOpen &&
         !tracingModalOpen &&
-        !shareModalOpen &&
+        !exportModalOpen &&
         !clearConfirmOpen &&
         !pendingSharedProject &&
         !paletteManagerTab
       ) {
+        if (useEditorStore.getState().tool === 'move-design') {
+          if (e.key === 'ArrowLeft') {
+            e.preventDefault();
+            useEditorStore.getState().nudgeDesign(-1, 0);
+            return;
+          }
+          if (e.key === 'ArrowRight') {
+            e.preventDefault();
+            useEditorStore.getState().nudgeDesign(1, 0);
+            return;
+          }
+          if (e.key === 'ArrowUp') {
+            e.preventDefault();
+            useEditorStore.getState().nudgeDesign(0, -1);
+            return;
+          }
+          if (e.key === 'ArrowDown') {
+            e.preventDefault();
+            useEditorStore.getState().nudgeDesign(0, 1);
+            return;
+          }
+        }
         const nextTool = TOOL_SHORTCUTS[key];
         if (nextTool) {
           e.preventDefault();
@@ -212,9 +318,10 @@ export function App() {
   }, [
     boardPickerOpen,
     clearConfirmOpen,
+    exportModalOpen,
     paletteManagerTab,
     pendingSharedProject,
-    shareModalOpen,
+    projectsModalOpen,
     tracingModalOpen,
   ]);
 
@@ -222,8 +329,9 @@ export function App() {
     <div className="app-workbench">
       <TopBar
         onOpenBoardPicker={() => setBoardPickerOpen(true)}
+        onOpenProjects={() => setProjectsModalOpen(true)}
         onOpenTracing={handleOpenTracing}
-        onOpenShare={() => setShareModalOpen(true)}
+        onOpenExport={() => setExportModalOpen(true)}
         onRequestClear={() => setClearConfirmOpen(true)}
       />
 
@@ -235,9 +343,11 @@ export function App() {
 
       <BoardPickerModal open={boardPickerOpen} onClose={() => setBoardPickerOpen(false)} />
 
+      <ProjectsModal open={projectsModalOpen} onClose={() => setProjectsModalOpen(false)} />
+
       <TracingImageModal open={tracingModalOpen} onClose={() => setTracingModalOpen(false)} />
 
-      <ShareModal open={shareModalOpen} onClose={() => setShareModalOpen(false)} />
+      <ExportPrintModal open={exportModalOpen} onClose={() => setExportModalOpen(false)} />
 
       <PaletteManagerModal
         open={paletteManagerTab !== null}
@@ -283,7 +393,7 @@ export function App() {
             variant: 'primary',
             onClick: () => {
               if (!pendingSharedProject) return;
-              applySharedProjectToStores(pendingSharedProject);
+              applySharedProjectToStores(pendingSharedProject, 'Diseño compartido');
               const count = Object.keys(pendingSharedProject.beads).length;
               setPendingSharedProject(null);
               setShareNotice({

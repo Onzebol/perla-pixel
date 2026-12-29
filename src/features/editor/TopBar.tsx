@@ -4,6 +4,7 @@ import type { ViewMode } from '../../domain/drawing';
 import { useEditorStore, useTracingStore } from '../../store';
 import { usePwaInstall } from '../pwa';
 import {
+  FolderIcon,
   GridBoardIcon,
   ImageImportIcon,
   InstallAppIcon,
@@ -16,8 +17,9 @@ import {
 
 interface TopBarProps {
   readonly onOpenBoardPicker: () => void;
+  readonly onOpenProjects: () => void;
   readonly onOpenTracing: () => void;
-  readonly onOpenShare: () => void;
+  readonly onOpenExport: () => void;
   readonly onRequestClear: () => void;
 }
 
@@ -29,8 +31,9 @@ const VIEW_MODES: ReadonlyArray<{ id: ViewMode; label: string }> = [
 
 export function TopBar({
   onOpenBoardPicker,
+  onOpenProjects,
   onOpenTracing,
-  onOpenShare,
+  onOpenExport,
   onRequestClear,
 }: TopBarProps) {
   const board = useEditorStore((s) => s.board);
@@ -126,6 +129,16 @@ export function TopBar({
       <div className="top-bar-right">
         <button
           type="button"
+          className="import-trigger-btn"
+          title="Mis diseños guardados y archivos .perlapixel"
+          onClick={onOpenProjects}
+        >
+          <FolderIcon className="btn-icon" />
+          <span className="import-trigger-label">Proyectos</span>
+        </button>
+
+        <button
+          type="button"
           className={`import-trigger-btn ${hasTracingImage || isAdjustingTracing ? 'is-active' : ''}`}
           title="Colocar o ajustar una imagen de fondo para calcar"
           onClick={onOpenTracing}
@@ -137,11 +150,11 @@ export function TopBar({
         <button
           type="button"
           className="import-trigger-btn"
-          title="Compartir este diseño mediante un enlace URL"
-          onClick={onOpenShare}
+          title="Compartir enlace, exportar PNG o imprimir plantilla 1:1"
+          onClick={onOpenExport}
         >
           <ShareIcon className="btn-icon" />
-          <span className="import-trigger-label">Compartir</span>
+          <span className="import-trigger-label">Exportar</span>
         </button>
 
         {canInstall && (

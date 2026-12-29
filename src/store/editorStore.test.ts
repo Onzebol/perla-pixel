@@ -119,4 +119,18 @@ describe('store/editorStore', () => {
     useEditorStore.getState().redo();
     expect(useEditorStore.getState().beads).toEqual({ '3,3': '08', '4,4': '10' });
   });
+
+  it('desplaza y centra el diseño completo registrando pasos deshacibles', () => {
+    useEditorStore.getState().changeBoard({ kind: 'square-small' }, 'clear');
+    useEditorStore.getState().paintPins(['0,0', '1,0'], '05');
+
+    useEditorStore.getState().nudgeDesign(2, 1);
+    expect(useEditorStore.getState().beads).toEqual({ '2,1': '05', '3,1': '05' });
+
+    useEditorStore.getState().centerDesign();
+    expect(useEditorStore.getState().beads).toEqual({ '6,7': '05', '7,7': '05' });
+
+    useEditorStore.getState().undo();
+    expect(useEditorStore.getState().beads).toEqual({ '2,1': '05', '3,1': '05' });
+  });
 });

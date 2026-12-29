@@ -3,10 +3,12 @@ import { createBoard, type BeadSize, type BoardConfig, type BoardSpec } from '..
 import { DEFAULT_COLOR_ID } from '../domain/color';
 import {
   adaptDrawingToBoard,
+  centerBeadsOnBoard,
   expandPinIdsWithSymmetry,
   floodFillPinIds,
   getShapePinIds,
   getSymmetryPins,
+  shiftBeadsOnBoard,
   type BeadMap,
   type DrawingTool,
   type SymmetryMode,
@@ -81,8 +83,11 @@ export interface EditorState {
 
   beginStroke: () => void;
   paintPins: (pinIds: readonly string[], colorId: string | null) => void;
+  previewMoveDesign: (dx: number, dy: number) => void;
   endStroke: () => void;
   cancelStroke: () => void;
+  nudgeDesign: (dx: number, dy: number) => void;
+  centerDesign: () => void;
 
   applyFill: (startPinId: string) => void;
   applyShape: (
@@ -179,6 +184,41 @@ export const useEditorStore = create<EditorState>((set, get) => ({
     if (state._strokeBase === null) return;
     set({
       beads: state._strokeBase,
+      _strokeBase: null,
+    });
+  },
+
+  previewMoveDesign: (dx, dy) => {
+    const state = get();
+    const base = state._strokeBase ?? state.beads;
+    const shifted = shiftBeadsOnBoard(state.board, base, dx, dy);
+    if (!beadMapsEqual(state.beads, shifted)) {
+      set({ beads: shifted });
+    }
+  },
+
+  nudgeDesign: (dx, dy) => {
+    const state = get();
+    if (Object.keys(state.beads).length === 0) return;
+    const shifted = shiftBeadsOnBoard(state.board, state.beads, dx, dy);
+    if (beadMapsEqual(state.beads, shifted)) return;
+    set({
+      beads: shifted,
+      past: pushPast(state.past, state.beads),
+      future: [],
+      _strokeBase: null,
+    });
+  },
+
+  centerDesign: () => {
+    const state = get();
+    if (Object.keys(state.beads).length === 0) return;
+    const centered = centerBeadsOnBoard(state.board, state.beads);
+    if (beadMapsEqual(state.beads, centered)) return;
+    set({
+      beads: centered,
+      past: pushPast(state.past, state.beads),
+      future: [],
       _strokeBase: null,
     });
   },

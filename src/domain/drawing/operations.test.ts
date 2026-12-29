@@ -2,12 +2,14 @@ import { describe, expect, it } from 'vitest';
 import { createBoard } from '../boards';
 import {
   adaptDrawingToBoard,
+  centerBeadsOnBoard,
   floodFillPinIds,
   getCirclePinIds,
   getInterpolatedPinIds,
   getLinePinIds,
   getRectanglePinIds,
   getSymmetryPins,
+  shiftBeadsOnBoard,
   type BeadMap,
 } from './operations';
 
@@ -129,5 +131,26 @@ describe('domain/drawing — operaciones puras de dibujo', () => {
     const large = createBoard({ kind: 'square-large' }); // 29x29 center (14, 14) -> delta (+8, +8)
     const adapted = adaptDrawingToBoard(small, { '6,6': '05', '7,7': '08' }, large);
     expect(adapted).toEqual({ '14,14': '05', '15,15': '08' });
+  });
+
+  it('desplaza y centra un diseño completo sobre placas cuadradas y hexagonales', () => {
+    const square = createBoard({ kind: 'square-small' }); // 14x14, cols 0..13
+    const shifted = shiftBeadsOnBoard(square, { '1,1': '05', '2,1': '08' }, 3, 2);
+    expect(shifted).toEqual({ '4,3': '05', '5,3': '08' });
+
+    // Centrar un bloque 2x2 colocado en la esquina superior izquierda (0,0..1,1)
+    const centered = centerBeadsOnBoard(square, {
+      '0,0': '05',
+      '1,0': '05',
+      '0,1': '05',
+      '1,1': '05',
+    });
+    // Centro de 14x14 es 6.5 -> centro del bloque 2x2 (0.5, 0.5) se mueve (+6, +6) a 6..7
+    expect(centered).toEqual({
+      '6,6': '05',
+      '7,6': '05',
+      '6,7': '05',
+      '7,7': '05',
+    });
   });
 });
