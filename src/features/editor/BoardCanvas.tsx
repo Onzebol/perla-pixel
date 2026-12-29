@@ -61,6 +61,7 @@ export function BoardCanvas({ onOpenTracingModal }: BoardCanvasProps) {
   const isAdjustingTracing = useTracingStore((s) => s.isAdjusting);
   const moveTracingImage = useTracingStore((s) => s.moveImage);
   const zoomTracingImage = useTracingStore((s) => s.zoomImage);
+  const rotateTracingImage = useTracingStore((s) => s.rotateImage);
 
   const [loadedTracingEl, setLoadedTracingEl] = useState<{
     src: string;
@@ -118,8 +119,12 @@ export function BoardCanvas({ onOpenTracingModal }: BoardCanvasProps) {
   const [spacePressed, setSpacePressed] = useState(false);
   const [isPanning, setIsPanning] = useState(false);
 
-  // Active pointers for simultaneous 2-finger pinch-zoom + 2-finger pan
+  // Active pointers for simultaneous 2-finger pinch-zoom + 2-finger pan/rotate
   const pointersRef = useRef<Map<number, ScreenPoint>>(new Map());
+  const tracingPinchTwistRef = useRef<{ accumulatedDeg: number; unlocked: boolean }>({
+    accumulatedDeg: 0,
+    unlocked: false,
+  });
 
   const interactionRef = useRef<{
     mode: InteractionMode;
@@ -373,6 +378,7 @@ export function BoardCanvas({ onOpenTracingModal }: BoardCanvasProps) {
         previewPinIdsRef.current = [];
       }
       hoverPinRef.current = null;
+      tracingPinchTwistRef.current = { accumulatedDeg: 0, unlocked: false };
       interactionRef.current = {
         mode: isAdjustingTracing ? 'tracing-pinch' : 'pinch',
         pointerId: null,
@@ -562,6 +568,23 @@ export function BoardCanvas({ onOpenTracingModal }: BoardCanvasProps) {
           if (prevDist > 4) {
             const anchorWorld = screenToWorld(camera, nextMidX, nextMidY);
             zoomTracingImage(nextDist / prevDist, anchorWorld.x, anchorWorld.y);
+
+            const prevAngle = Math.atan2(prevB.y - prevA.y, prevB.x - prevA.x);
+            const nextAngle = Math.atan2(nextB.y - nextA.y, nextB.x - nextA.x);
+            let deltaAngle = nextAngle - prevAngle;
+            if (deltaAngle > Math.PI) deltaAngle -= Math.PI * 2;
+            if (deltaAngle < -Math.PI) deltaAngle += Math.PI * 2;
+            const deltaDeg = (deltaAngle * 180) / Math.PI;
+
+            const twist = tracingPinchTwistRef.current;
+            if (!twist.unlocked) {
+              twist.accumulatedDeg += deltaDeg;
+              if (Math.abs(twist.accumulatedDeg) >= 6) {
+                twist.unlocked = true;
+              }
+            } else if (Math.abs(deltaDeg) > 0.01) {
+              rotateTracingImage(deltaDeg, anchorWorld.x, anchorWorld.y);
+            }
           }
         } else {
           setCamera((prev) => applyPinchGesture(prev, prevA, prevB, nextA, nextB));

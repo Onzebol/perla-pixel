@@ -11,6 +11,17 @@ interface TracingFloatingBarProps {
   readonly onChangeImage: () => void;
 }
 
+const MIN_LOG_SCALE = Math.log2(MIN_TRACING_SCALE);
+const MAX_LOG_SCALE = Math.log2(MAX_TRACING_SCALE);
+
+function formatDegrees(deg: number): string {
+  const rounded = Math.round(deg * 10) / 10;
+  const formatted = Number.isInteger(rounded)
+    ? String(rounded)
+    : rounded.toFixed(1).replace('.', ',');
+  return `${formatted}°`;
+}
+
 export function TracingFloatingBar({ onChangeImage }: TracingFloatingBarProps) {
   const board = useEditorStore((s) => s.board);
   const image = useTracingStore((s) => s.image);
@@ -18,6 +29,9 @@ export function TracingFloatingBar({ onChangeImage }: TracingFloatingBarProps) {
 
   const setAdjusting = useTracingStore((s) => s.setAdjusting);
   const setScale = useTracingStore((s) => s.setScale);
+  const zoomImage = useTracingStore((s) => s.zoomImage);
+  const setRotationDeg = useTracingStore((s) => s.setRotationDeg);
+  const rotateImage = useTracingStore((s) => s.rotateImage);
   const setOpacity = useTracingStore((s) => s.setOpacity);
   const toggleVisible = useTracingStore((s) => s.toggleVisible);
   const toggleFlipX = useTracingStore((s) => s.toggleFlipX);
@@ -28,6 +42,7 @@ export function TracingFloatingBar({ onChangeImage }: TracingFloatingBarProps) {
 
   const scalePercent = Math.round(image.scale * 100);
   const opacityPercent = Math.round(image.opacity * 100);
+  const logScaleValue = Math.log2(Math.max(MIN_TRACING_SCALE, image.scale));
 
   if (!isAdjusting) {
     return (
@@ -76,7 +91,7 @@ export function TracingFloatingBar({ onChangeImage }: TracingFloatingBarProps) {
       <div className="tracing-adjust-head">
         <div className="tracing-adjust-title">
           <strong>Ajustando fondo: {image.label}</strong>
-          <span>Arrastra para mover · Rueda o pellizca con 2 dedos para zoom</span>
+          <span>Arrastra para mover · Rueda o 2 dedos para zoom y rotar</span>
         </div>
         <button
           type="button"
@@ -87,22 +102,111 @@ export function TracingFloatingBar({ onChangeImage }: TracingFloatingBarProps) {
         </button>
       </div>
 
-      <div className="tracing-adjust-controls">
-        <label className="tracing-slider-field">
-          <span>Zoom ({scalePercent}%)</span>
+      <div className="tracing-adjust-sliders">
+        <div className="tracing-slider-field">
+          <div className="tracing-slider-head">
+            <span>Zoom ({scalePercent}%)</span>
+            <div className="tracing-mini-btns">
+              <button
+                type="button"
+                className="tracing-mini-btn"
+                aria-label="Alejar imagen de fondo"
+                title="Alejar fondo"
+                disabled={image.scale <= MIN_TRACING_SCALE}
+                onClick={() => zoomImage(1 / 1.2)}
+              >
+                −
+              </button>
+              <button
+                type="button"
+                className="tracing-mini-btn"
+                aria-label="Acercar imagen de fondo"
+                title="Acercar fondo"
+                disabled={image.scale >= MAX_TRACING_SCALE}
+                onClick={() => zoomImage(1.2)}
+              >
+                +
+              </button>
+            </div>
+          </div>
           <input
             type="range"
             aria-label="Zoom de la imagen de fondo"
-            min={MIN_TRACING_SCALE}
-            max={MAX_TRACING_SCALE}
-            step={0.05}
-            value={image.scale}
-            onChange={(e) => setScale(Number(e.target.value))}
+            min={MIN_LOG_SCALE}
+            max={MAX_LOG_SCALE}
+            step={0.02}
+            value={logScaleValue}
+            onChange={(e) => setScale(2 ** Number(e.target.value))}
           />
-        </label>
+        </div>
+
+        <div className="tracing-slider-field tracing-rotation-field">
+          <div className="tracing-slider-head">
+            <span>Rotación ({formatDegrees(image.rotationDeg)})</span>
+            <div className="tracing-mini-btns">
+              <button
+                type="button"
+                className="tracing-mini-btn"
+                aria-label="Girar 90 grados a la izquierda"
+                title="Girar 90° izquierda"
+                onClick={() => rotateImage(-90)}
+              >
+                ↺
+              </button>
+              <button
+                type="button"
+                className="tracing-mini-btn"
+                aria-label="Enderezar 1 grado a la izquierda"
+                title="−1°"
+                onClick={() => rotateImage(-1)}
+              >
+                −1°
+              </button>
+              <button
+                type="button"
+                className="tracing-mini-btn"
+                aria-label="Enderezar imagen a 0 grados"
+                title="Dejar recta (0°)"
+                disabled={image.rotationDeg === 0}
+                onClick={() => setRotationDeg(0)}
+              >
+                0°
+              </button>
+              <button
+                type="button"
+                className="tracing-mini-btn"
+                aria-label="Enderezar 1 grado a la derecha"
+                title="+1°"
+                onClick={() => rotateImage(1)}
+              >
+                +1°
+              </button>
+              <button
+                type="button"
+                className="tracing-mini-btn"
+                aria-label="Girar 90 grados a la derecha"
+                title="Girar 90° derecha"
+                onClick={() => rotateImage(90)}
+              >
+                ↻
+              </button>
+            </div>
+          </div>
+          <input
+            type="range"
+            aria-label="Rotación de la imagen de fondo"
+            min={-180}
+            max={180}
+            step={0.5}
+            value={image.rotationDeg}
+            onChange={(e) => setRotationDeg(Number(e.target.value))}
+          />
+        </div>
 
         <label className="tracing-slider-field">
-          <span>Opacidad ({opacityPercent}%)</span>
+          <div className="tracing-slider-head">
+            <span>Opacidad ({opacityPercent}%)</span>
+          </div>
           <input
             type="range"
             aria-label="Opacidad de la imagen de fondo"
@@ -113,31 +217,31 @@ export function TracingFloatingBar({ onChangeImage }: TracingFloatingBarProps) {
             onChange={(e) => setOpacity(Number(e.target.value))}
           />
         </label>
+      </div>
 
-        <div className="tracing-adjust-actions">
-          <button
-            type="button"
-            className="tracing-chip"
-            title="Voltear horizontalmente"
-            onClick={toggleFlipX}
-          >
-            ⇄ Voltear
-          </button>
-          <button
-            type="button"
-            className="tracing-chip"
-            title="Centrar y encajar en la placa"
-            onClick={() => resetTransform(board.bounds)}
-          >
-            Centrar
-          </button>
-          <button type="button" className="tracing-chip" onClick={onChangeImage}>
-            Cambiar
-          </button>
-          <button type="button" className="tracing-chip is-danger" onClick={clearImage}>
-            Quitar
-          </button>
-        </div>
+      <div className="tracing-adjust-actions">
+        <button
+          type="button"
+          className="tracing-chip"
+          title="Voltear horizontalmente"
+          onClick={toggleFlipX}
+        >
+          ⇄ Voltear
+        </button>
+        <button
+          type="button"
+          className="tracing-chip"
+          title="Centrar, encajar y enderezar en la placa"
+          onClick={() => resetTransform(board.bounds)}
+        >
+          Centrar
+        </button>
+        <button type="button" className="tracing-chip" onClick={onChangeImage}>
+          Cambiar
+        </button>
+        <button type="button" className="tracing-chip is-danger" onClick={clearImage}>
+          Quitar
+        </button>
       </div>
     </div>
   );

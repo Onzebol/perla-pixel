@@ -1,13 +1,26 @@
 import { create } from 'zustand';
 import type { BoundingBox } from '../domain/boards';
 
-export const MIN_TRACING_SCALE = 0.2;
-export const MAX_TRACING_SCALE = 5.0;
+export const MIN_TRACING_SCALE = 0.1;
+export const MAX_TRACING_SCALE = 20.0;
 export const MIN_TRACING_OPACITY = 0.1;
 export const MAX_TRACING_OPACITY = 1.0;
 
 function clamp(value: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, value));
+}
+
+function roundTenth(value: number): number {
+  const rounded = Math.round(value * 10) / 10;
+  return rounded === 0 ? 0 : rounded;
+}
+
+/** Normalizes any angle in degrees into (-180, 180] with 0.1° precision. */
+export function normalizeRotationDeg(deg: number): number {
+  if (!Number.isFinite(deg)) return 0;
+  let wrapped = ((((deg + 180) % 360) + 360) % 360) - 180;
+  if (wrapped <= -180) wrapped += 360;
+  return roundTenth(wrapped);
 }
 
 export interface TracingImage {
@@ -75,6 +88,7 @@ export interface TracingState {
   setVisible: (visible: boolean) => void;
   toggleVisible: () => void;
   setRotationDeg: (deg: number) => void;
+  rotateImage: (deltaDeg: number, anchorWorldX?: number, anchorWorldY?: number) => void;
   toggleFlipX: () => void;
   resetTransform: (boardBounds: BoundingBox) => void;
   clearImage: () => void;
@@ -192,11 +206,39 @@ export const useTracingStore = create<TracingState>((set, get) => ({
 
   setRotationDeg: (deg) => {
     const current = get().image;
-    if (!current) return;
+    if (!current || !Number.isFinite(deg)) return;
     set({
       image: {
         ...current,
-        rotationDeg: clamp(Math.round(deg), -180, 180),
+        rotationDeg: roundTenth(clamp(deg, -180, 180)),
+      },
+    });
+  },
+
+  rotateImage: (deltaDeg, anchorWorldX, anchorWorldY) => {
+    const current = get().image;
+    if (!current || !Number.isFinite(deltaDeg) || deltaDeg === 0) return;
+
+    const nextRotationDeg = normalizeRotationDeg(current.rotationDeg + deltaDeg);
+    let nextCenterX = current.centerX;
+    let nextCenterY = current.centerY;
+
+    if (anchorWorldX !== undefined && anchorWorldY !== undefined) {
+      const rad = (deltaDeg * Math.PI) / 180;
+      const cos = Math.cos(rad);
+      const sin = Math.sin(rad);
+      const dx = current.centerX - anchorWorldX;
+      const dy = current.centerY - anchorWorldY;
+      nextCenterX = anchorWorldX + dx * cos - dy * sin;
+      nextCenterY = anchorWorldY + dx * sin + dy * cos;
+    }
+
+    set({
+      image: {
+        ...current,
+        rotationDeg: nextRotationDeg,
+        centerX: nextCenterX,
+        centerY: nextCenterY,
       },
     });
   },

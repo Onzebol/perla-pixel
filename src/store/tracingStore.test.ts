@@ -5,6 +5,7 @@ import {
   MAX_TRACING_SCALE,
   MIN_TRACING_OPACITY,
   MIN_TRACING_SCALE,
+  normalizeRotationDeg,
   useTracingStore,
 } from './tracingStore';
 
@@ -59,7 +60,10 @@ describe('store/tracingStore — modo calco con imagen de fondo', () => {
     expect(useTracingStore.getState().image!.centerX).toBeCloseTo(23, 5);
     expect(useTracingStore.getState().image!.centerY).toBeCloseTo(15, 5);
 
-    // Respeta límites de escala y opacidad
+    // Respeta límites de escala (hasta 2000%) y opacidad
+    expect(MAX_TRACING_SCALE).toBeGreaterThanOrEqual(20);
+    useTracingStore.getState().setScale(12);
+    expect(useTracingStore.getState().image!.scale).toBe(12);
     useTracingStore.getState().setScale(999);
     expect(useTracingStore.getState().image!.scale).toBe(MAX_TRACING_SCALE);
     useTracingStore.getState().setScale(0.01);
@@ -78,9 +82,9 @@ describe('store/tracingStore — modo calco con imagen de fondo', () => {
     expect(useTracingStore.getState().isAdjusting).toBe(false);
 
     useTracingStore.getState().toggleFlipX();
-    useTracingStore.getState().setRotationDeg(15);
+    useTracingStore.getState().setRotationDeg(-2.5);
     expect(useTracingStore.getState().image!.flipX).toBe(true);
-    expect(useTracingStore.getState().image!.rotationDeg).toBe(15);
+    expect(useTracingStore.getState().image!.rotationDeg).toBe(-2.5);
 
     useTracingStore.getState().resetTransform(board.bounds);
     const resetImg = useTracingStore.getState().image!;
@@ -89,6 +93,37 @@ describe('store/tracingStore — modo calco con imagen de fondo', () => {
     expect(resetImg.scale).toBe(1);
     expect(resetImg.rotationDeg).toBe(0);
     expect(resetImg.flipX).toBe(false);
+  });
+
+  it('rota de forma precisa, normaliza ángulos en (-180, 180] y pivota alrededor de un ancla', () => {
+    expect(normalizeRotationDeg(0)).toBe(0);
+    expect(normalizeRotationDeg(180)).toBe(180);
+    expect(normalizeRotationDeg(-180)).toBe(180);
+    expect(normalizeRotationDeg(185)).toBe(-175);
+    expect(normalizeRotationDeg(-190)).toBe(170);
+
+    const store = useTracingStore.getState();
+    store.setImage(
+      {
+        src: 'data:image/png;base64,rot',
+        label: 'rot.png',
+        naturalWidth: 100,
+        naturalHeight: 100,
+      },
+      board.bounds,
+    );
+
+    // El centro empieza en (14, 14). Rotando +90° alrededor del ancla (10, 14),
+    // el vector (4, 0) debe rotar en sentido horario (Y abajo) a (0, 4) -> centro (10, 18)
+    useTracingStore.getState().rotateImage(90, 10, 14);
+    const rotated = useTracingStore.getState().image!;
+    expect(rotated.rotationDeg).toBe(90);
+    expect(rotated.centerX).toBeCloseTo(10, 5);
+    expect(rotated.centerY).toBeCloseTo(18, 5);
+
+    // Otro giro de +100° cruza 180° y envuelve a -170°
+    useTracingStore.getState().rotateImage(100);
+    expect(useTracingStore.getState().image!.rotationDeg).toBe(-170);
   });
 
   it('limpia imagen y desactiva ajuste al llamar a clearImage', () => {

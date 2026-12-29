@@ -159,6 +159,19 @@ describe('App — editor interactivo, selector de bases y paletas', () => {
     });
 
     expect(await screen.findByText(/Ajustando fondo: pokemon\.png/i)).toBeInTheDocument();
+    expect(screen.getByLabelText(/Rotación de la imagen de fondo/i)).toBeInTheDocument();
+
+    // Comprobar rotación rápida (+90°, -1°, volver a 0°) y botón de acercar zoom
+    await user.click(screen.getByRole('button', { name: /Girar 90 grados a la derecha/i }));
+    expect(useTracingStore.getState().image?.rotationDeg).toBe(90);
+    await user.click(screen.getByRole('button', { name: /Enderezar 1 grado a la izquierda/i }));
+    expect(useTracingStore.getState().image?.rotationDeg).toBe(89);
+    await user.click(screen.getByRole('button', { name: /Enderezar imagen a 0 grados/i }));
+    expect(useTracingStore.getState().image?.rotationDeg).toBe(0);
+
+    await user.click(screen.getByRole('button', { name: /Acercar imagen de fondo/i }));
+    expect(useTracingStore.getState().image?.scale).toBeGreaterThan(1);
+
     await user.click(screen.getByRole('button', { name: /Fijar y dibujar/i }));
     expect(useTracingStore.getState().isAdjusting).toBe(false);
 
