@@ -24,6 +24,7 @@ describe('domain/project/shareUrl — compartir diseño en URL autocontenida', (
       { kind: 'heart-small' },
       { kind: 'star-large' },
       { kind: 'flower' },
+      { kind: 'cat' },
       { kind: 'bunny' },
       { kind: 'pony' },
     ];

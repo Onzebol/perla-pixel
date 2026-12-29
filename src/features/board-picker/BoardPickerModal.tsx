@@ -4,6 +4,7 @@ import {
   createBoard,
   formatDimensionsCm,
   getPhysicalDimensions,
+  isOwnedBoardKind,
   MAX_CUSTOM_DIMENSION,
   MAX_MULTI_PLATES,
   MIN_CUSTOM_DIMENSION,
@@ -21,14 +22,46 @@ interface BoardPickerModalProps {
   readonly onClose: () => void;
 }
 
-const CATEGORIES: ReadonlyArray<{ id: BoardGeometry; label: string }> = [
+type PickerTab = 'mine' | BoardGeometry;
+
+const CATEGORIES: ReadonlyArray<{ id: PickerTab; label: string }> = [
+  { id: 'mine', label: '★ Mis placas' },
   { id: 'square', label: 'Cuadrada' },
   { id: 'hex', label: 'Hexagonal' },
   { id: 'circle', label: 'Circular' },
   { id: 'shaped', label: 'Siluetas' },
 ];
 
-function getCategoryForConfig(config: BoardConfig): BoardGeometry {
+interface StaticBoardOption {
+  readonly config: Extract<
+    BoardConfig,
+    { kind: Exclude<BoardConfig['kind'], 'square-multi' | 'square-custom'> }
+  >;
+  readonly name: string;
+  readonly meta: string;
+}
+
+const OWNED_BOARD_OPTIONS: readonly StaticBoardOption[] = [
+  { config: { kind: 'square-medium' }, name: 'Cuadrada mediana', meta: '21 × 21 · 441 pivotes' },
+  { config: { kind: 'circle-small' }, name: 'Círculo pequeño', meta: '7 anillos · 169 pivotes' },
+  { config: { kind: 'star-small' }, name: 'Estrella pequeña', meta: '181 pivotes' },
+  { config: { kind: 'heart-small' }, name: 'Corazón pequeño', meta: '169 pivotes' },
+  { config: { kind: 'flower' }, name: 'Flor (7 pétalos)', meta: '130 pivotes' },
+  { config: { kind: 'cat' }, name: 'Gato', meta: '189 pivotes' },
+  { config: { kind: 'bunny' }, name: 'Conejo', meta: '173 pivotes' },
+  { config: { kind: 'pony' }, name: 'Poni / Caballo', meta: '355 pivotes' },
+];
+
+function OwnedBadge() {
+  return (
+    <span className="board-owned-star" title="Tu placa real" aria-label="Tu placa real">
+      ★
+    </span>
+  );
+}
+
+function getCategoryForConfig(config: BoardConfig): PickerTab {
+  if (isOwnedBoardKind(config.kind)) return 'mine';
   if (config.kind.startsWith('square')) return 'square';
   if (config.kind.startsWith('hex')) return 'hex';
   if (config.kind.startsWith('circle')) return 'circle';
@@ -58,9 +91,7 @@ function BoardPickerDialog({ onClose }: { readonly onClose: () => void }) {
   const changeBoard = useEditorStore((s) => s.changeBoard);
   const setBeadSize = useEditorStore((s) => s.setBeadSize);
 
-  const [category, setCategory] = useState<BoardGeometry>(() =>
-    getCategoryForConfig(currentConfig),
-  );
+  const [category, setCategory] = useState<PickerTab>(() => getCategoryForConfig(currentConfig));
   const [draftConfig, setDraftConfig] = useState<BoardConfig>(currentConfig);
   const [draftBeadSize, setDraftBeadSize] = useState<BeadSize>(currentBeadSize);
   const [platesX, setPlatesX] = useState(
@@ -207,10 +238,12 @@ function BoardPickerDialog({ onClose }: { readonly onClose: () => void }) {
                   type="button"
                   role="tab"
                   aria-selected={category === tab.id}
-                  className={`category-tab ${category === tab.id ? 'is-active' : ''}`}
+                  className={`category-tab ${tab.id === 'mine' ? 'is-mine-tab' : ''} ${category === tab.id ? 'is-active' : ''}`}
                   onClick={() => {
                     setCategory(tab.id);
-                    if (tab.id === 'square' && !draftConfig.kind.startsWith('square')) {
+                    if (tab.id === 'mine' && !isOwnedBoardKind(draftConfig.kind)) {
+                      setDraftConfig({ kind: 'square-medium' });
+                    } else if (tab.id === 'square' && !draftConfig.kind.startsWith('square')) {
                       setDraftConfig({ kind: 'square-large' });
                     } else if (tab.id === 'hex' && !draftConfig.kind.startsWith('hex')) {
                       setDraftConfig({ kind: 'hex-large' });
@@ -218,7 +251,9 @@ function BoardPickerDialog({ onClose }: { readonly onClose: () => void }) {
                       setDraftConfig({ kind: 'circle-large' });
                     } else if (
                       tab.id === 'shaped' &&
-                      getCategoryForConfig(draftConfig) !== 'shaped'
+                      (draftConfig.kind.startsWith('square') ||
+                        draftConfig.kind.startsWith('hex') ||
+                        draftConfig.kind.startsWith('circle'))
                     ) {
                       setDraftConfig({ kind: 'heart-small' });
                     }
@@ -230,6 +265,21 @@ function BoardPickerDialog({ onClose }: { readonly onClose: () => void }) {
             </div>
 
             <div className="board-options-grid">
+              {category === 'mine' &&
+                OWNED_BOARD_OPTIONS.map((opt) => (
+                  <button
+                    key={opt.config.kind}
+                    type="button"
+                    className={`board-option-card is-owned ${draftConfig.kind === opt.config.kind ? 'is-selected' : ''}`}
+                    onClick={() => setDraftConfig(opt.config)}
+                  >
+                    <OwnedBadge />
+                    <BoardThumbnail kind={opt.config.kind} />
+                    <span className="board-option-name">{opt.name}</span>
+                    <span className="board-option-meta">{opt.meta}</span>
+                  </button>
+                ))}
+
               {category === 'square' && (
                 <>
                   <button
@@ -244,9 +294,10 @@ function BoardPickerDialog({ onClose }: { readonly onClose: () => void }) {
 
                   <button
                     type="button"
-                    className={`board-option-card ${draftConfig.kind === 'square-medium' ? 'is-selected' : ''}`}
+                    className={`board-option-card is-owned ${draftConfig.kind === 'square-medium' ? 'is-selected' : ''}`}
                     onClick={() => setDraftConfig({ kind: 'square-medium' })}
                   >
+                    <OwnedBadge />
                     <BoardThumbnail kind="square-medium" />
                     <span className="board-option-name">Cuadrada mediana</span>
                     <span className="board-option-meta">21 × 21 · 441 pivotes</span>
@@ -332,9 +383,10 @@ function BoardPickerDialog({ onClose }: { readonly onClose: () => void }) {
                 <>
                   <button
                     type="button"
-                    className={`board-option-card ${draftConfig.kind === 'circle-small' ? 'is-selected' : ''}`}
+                    className={`board-option-card is-owned ${draftConfig.kind === 'circle-small' ? 'is-selected' : ''}`}
                     onClick={() => setDraftConfig({ kind: 'circle-small' })}
                   >
+                    <OwnedBadge />
                     <BoardThumbnail kind="circle-small" />
                     <span className="board-option-name">Círculo pequeño</span>
                     <span className="board-option-meta">7 anillos · 169 pivotes</span>
@@ -356,12 +408,13 @@ function BoardPickerDialog({ onClose }: { readonly onClose: () => void }) {
                 <>
                   <button
                     type="button"
-                    className={`board-option-card ${draftConfig.kind === 'heart-small' ? 'is-selected' : ''}`}
+                    className={`board-option-card is-owned ${draftConfig.kind === 'heart-small' ? 'is-selected' : ''}`}
                     onClick={() => setDraftConfig({ kind: 'heart-small' })}
                   >
+                    <OwnedBadge />
                     <BoardThumbnail kind="heart-small" />
                     <span className="board-option-name">Corazón pequeño</span>
-                    <span className="board-option-meta">124 pivotes</span>
+                    <span className="board-option-meta">169 pivotes</span>
                   </button>
 
                   <button
@@ -376,9 +429,10 @@ function BoardPickerDialog({ onClose }: { readonly onClose: () => void }) {
 
                   <button
                     type="button"
-                    className={`board-option-card ${draftConfig.kind === 'star-small' ? 'is-selected' : ''}`}
+                    className={`board-option-card is-owned ${draftConfig.kind === 'star-small' ? 'is-selected' : ''}`}
                     onClick={() => setDraftConfig({ kind: 'star-small' })}
                   >
+                    <OwnedBadge />
                     <BoardThumbnail kind="star-small" />
                     <span className="board-option-name">Estrella pequeña</span>
                     <span className="board-option-meta">181 pivotes</span>
@@ -396,32 +450,46 @@ function BoardPickerDialog({ onClose }: { readonly onClose: () => void }) {
 
                   <button
                     type="button"
-                    className={`board-option-card ${draftConfig.kind === 'flower' ? 'is-selected' : ''}`}
+                    className={`board-option-card is-owned ${draftConfig.kind === 'flower' ? 'is-selected' : ''}`}
                     onClick={() => setDraftConfig({ kind: 'flower' })}
                   >
+                    <OwnedBadge />
                     <BoardThumbnail kind="flower" />
                     <span className="board-option-name">Flor (7 pétalos)</span>
-                    <span className="board-option-meta">85 pivotes</span>
+                    <span className="board-option-meta">130 pivotes</span>
                   </button>
 
                   <button
                     type="button"
-                    className={`board-option-card ${draftConfig.kind === 'bunny' ? 'is-selected' : ''}`}
+                    className={`board-option-card is-owned ${draftConfig.kind === 'cat' ? 'is-selected' : ''}`}
+                    onClick={() => setDraftConfig({ kind: 'cat' })}
+                  >
+                    <OwnedBadge />
+                    <BoardThumbnail kind="cat" />
+                    <span className="board-option-name">Gato</span>
+                    <span className="board-option-meta">189 pivotes</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    className={`board-option-card is-owned ${draftConfig.kind === 'bunny' ? 'is-selected' : ''}`}
                     onClick={() => setDraftConfig({ kind: 'bunny' })}
                   >
+                    <OwnedBadge />
                     <BoardThumbnail kind="bunny" />
                     <span className="board-option-name">Conejo</span>
-                    <span className="board-option-meta">160 pivotes</span>
+                    <span className="board-option-meta">173 pivotes</span>
                   </button>
 
                   <button
                     type="button"
-                    className={`board-option-card ${draftConfig.kind === 'pony' ? 'is-selected' : ''}`}
+                    className={`board-option-card is-owned ${draftConfig.kind === 'pony' ? 'is-selected' : ''}`}
                     onClick={() => setDraftConfig({ kind: 'pony' })}
                   >
+                    <OwnedBadge />
                     <BoardThumbnail kind="pony" />
                     <span className="board-option-name">Poni / Caballo</span>
-                    <span className="board-option-meta">225 pivotes</span>
+                    <span className="board-option-meta">355 pivotes</span>
                   </button>
                 </>
               )}

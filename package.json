@@ -15,7 +15,8 @@
     "format:check": "prettier --check .",
     "typecheck": "tsc -b",
     "eval:images": "node tools/image-eval/run-eval.mjs",
-    "eval:app": "node tools/image-eval/server.mjs"
+    "eval:app": "node tools/image-eval/server.mjs",
+    "board:tracer": "node tools/board-tracer/server.mjs"
   },
   "dependencies": {
     "react": "^19.3.1",

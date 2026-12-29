@@ -1,5 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
-import { BEAD_SIZE_LABELS, formatDimensionsCm, getPhysicalDimensions } from '../../domain/boards';
+import {
+  BEAD_SIZE_LABELS,
+  formatDimensionsCm,
+  getPhysicalDimensions,
+  isOwnedBoardKind,
+} from '../../domain/boards';
 import type { ViewMode } from '../../domain/drawing';
 import { useEditorStore, useTracingStore } from '../../store';
 import { usePwaInstall } from '../pwa';
@@ -94,7 +99,18 @@ export function TopBar({
         >
           <GridBoardIcon className="btn-icon" />
           <span className="board-selector-text">
-            <strong>{board.name}</strong>
+            <strong>
+              {isOwnedBoardKind(board.config.kind) && (
+                <span
+                  className="board-owned-inline-star"
+                  title="Tu placa real"
+                  aria-label="Tu placa real"
+                >
+                  ★
+                </span>
+              )}
+              {board.name}
+            </strong>
             <span className="board-selector-meta">
               {BEAD_SIZE_LABELS[beadSize].name} · {dimsLabel}
             </span>

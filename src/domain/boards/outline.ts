@@ -87,7 +87,6 @@ function buildStarOutline(board: BoardSpec): readonly RoundedPolygonVertex[] {
  */
 export function getShapedBoardOutline(board: BoardSpec): readonly RoundedPolygonVertex[] | null {
   switch (board.config.kind) {
-    case 'heart-small':
     case 'heart-large':
       return buildHeartOutline(board);
     case 'star-small':

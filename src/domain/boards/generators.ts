@@ -1,4 +1,12 @@
 import {
+  TRACED_BUNNY_PINS,
+  TRACED_CAT_PINS,
+  TRACED_FLOWER_PINS,
+  TRACED_HEART_SMALL_PINS,
+  TRACED_PONY_PINS,
+  type TracedPinCoord,
+} from './tracedBoards';
+import {
   BEAD_SIZE_MM,
   MAX_CUSTOM_DIMENSION,
   MAX_MULTI_PLATES,
@@ -35,22 +43,6 @@ interface MutablePin {
   r?: number;
 }
 
-const HEART_SMALL_MASK: readonly string[] = [
-  '..###.....###..',
-  '.#####...#####.',
-  '#######.#######',
-  '###############',
-  '###############',
-  '###############',
-  '.#############.',
-  '..###########..',
-  '...#########...',
-  '....#######....',
-  '.....#####.....',
-  '......###......',
-  '.......#.......',
-];
-
 const HEART_LARGE_MASK: readonly string[] = [
   '...#####.........#####...',
   '..#######.......#######..',
@@ -73,61 +65,6 @@ const HEART_LARGE_MASK: readonly string[] = [
   '..........#####..........',
   '...........###...........',
   '............#............',
-];
-
-/**
- * Silueta real de placa de Conejo sobre rejilla hexagonal alterna (filas desplazadas 0,5).
- */
-const BUNNY_STAGGERED_MASK: readonly string[] = [
-  '.......#......',
-  '......##......',
-  '.....###......',
-  '.....###......',
-  '....####..##..',
-  '....###..####.',
-  '...##########.',
-  '..##########..',
-  '.#########....',
-  '..######......',
-  '...#######....',
-  '..#########...',
-  '.###########..',
-  '..###########.',
-  '...##########.',
-  '.....#########',
-  '.....#########',
-  '....##########',
-  '....########..',
-  '..#########...',
-  '..##########..',
-];
-
-/**
- * Silueta real de placa de Poni / Caballo sobre rejilla hexagonal alterna.
- */
-const PONY_STAGGERED_MASK: readonly string[] = [
-  '.............##......',
-  '............####.....',
-  '..........#######....',
-  '.........#########...',
-  '........###########..',
-  '........############.',
-  '.........###########.',
-  '........#########....',
-  '..###..#########.....',
-  '.###############.....',
-  '.##############......',
-  '.##.###########......',
-  '.##.###########......',
-  '.##..###########.....',
-  '###..###########.....',
-  '....#####...#####....',
-  '...#######..######...',
-  '...###..###.###.##...',
-  '..###....###.##..##..',
-  '.####.....###....###.',
-  '.###.......###....##.',
-  '............##....##.',
 ];
 
 const spatialIndexCache = new WeakMap<BoardSpec, Map<string, readonly Pin[]>>();
@@ -393,83 +330,14 @@ function connectByProximity(pins: MutablePin[], maxDist: number): void {
   }
 }
 
-function buildStaggeredHexMaskPins(mask: readonly string[]): MutablePin[] {
-  const pins: MutablePin[] = [];
-  for (let row = 0; row < mask.length; row++) {
-    const line = mask[row];
-    const xShift = row % 2 === 1 ? 0.5 : 0;
-    for (let col = 0; col < line.length; col++) {
-      if (line[col] !== '#') continue;
-      pins.push({
-        id: `${col},${row}`,
-        x: col + xShift,
-        y: row * SQRT3_OVER_2,
-        neighbors: [],
-      });
-    }
-  }
-  connectByProximity(pins, 1.15);
-  return pins;
-}
-
-/**
- * Flor de 7 pétalos simétricos con anillos concéntricos en el centro (1 + 7 + 14 + 21)
- * y 7 pétalos redondeados (3 + 2 + 1 pivotes por pétalo), total 85 pivotes.
- */
-function buildFlower7Pins(): MutablePin[] {
-  const pins: MutablePin[] = [];
-  const petals = 7;
-
-  pins.push({ id: '0,0', x: 0, y: 0, neighbors: [], ring: 0, ringIndex: 0 });
-
-  const innerRings: ReadonlyArray<{ ring: number; radius: number; count: number }> = [
-    { ring: 1, radius: 1.12, count: 7 },
-    { ring: 2, radius: 2.16, count: 14 },
-    { ring: 3, radius: 3.22, count: 21 },
-  ];
-
-  for (const { ring, radius, count } of innerRings) {
-    for (let i = 0; i < count; i++) {
-      const angle = -Math.PI / 2 + (2 * Math.PI * i) / count;
-      pins.push({
-        id: `r${ring},${i}`,
-        x: radius * Math.cos(angle),
-        y: radius * Math.sin(angle),
-        neighbors: [],
-        ring,
-        ringIndex: i,
-      });
-    }
-  }
-
-  // 7 rounded petals: row 4 (3 pins), row 5 (2 pins), row 6 (1 tip pin)
-  const petalRows: ReadonlyArray<{ row: number; radial: number; offsets: readonly number[] }> = [
-    { row: 4, radial: 4.18, offsets: [-0.95, 0, 0.95] },
-    { row: 5, radial: 5.06, offsets: [-0.48, 0.48] },
-    { row: 6, radial: 5.95, offsets: [0] },
-  ];
-
-  for (let p = 0; p < petals; p++) {
-    const theta = -Math.PI / 2 + (2 * Math.PI * p) / petals;
-    const ux = Math.cos(theta);
-    const uy = Math.sin(theta);
-    const tx = -uy;
-    const ty = ux;
-
-    for (const { row, radial, offsets } of petalRows) {
-      for (let k = 0; k < offsets.length; k++) {
-        const off = offsets[k];
-        pins.push({
-          id: `p${p},${row},${k}`,
-          x: radial * ux + off * tx,
-          y: radial * uy + off * ty,
-          neighbors: [],
-        });
-      }
-    }
-  }
-
-  connectByProximity(pins, 1.32);
+function buildTracedPins(coords: readonly TracedPinCoord[], maxNeighborDist = 1.28): MutablePin[] {
+  const pins: MutablePin[] = coords.map(([x, y], index) => ({
+    id: `p${index}`,
+    x,
+    y,
+    neighbors: [],
+  }));
+  connectByProximity(pins, maxNeighborDist);
   return pins;
 }
 
@@ -660,17 +528,13 @@ export function createBoard(rawConfig: BoardConfig): BoardSpec {
       });
     }
     case 'heart-small': {
-      const rows = HEART_SMALL_MASK.length;
-      const cols = HEART_SMALL_MASK[0].length;
-      const pins = buildSquarePins(cols, rows, undefined, HEART_SMALL_MASK);
+      const pins = buildTracedPins(TRACED_HEART_SMALL_PINS);
       return finalizeBoard({
         id: 'heart-small',
         name: 'Corazón pequeño',
         geometry: 'shaped',
         config,
         pins,
-        cols,
-        rows,
       });
     }
     case 'heart-large': {
@@ -708,7 +572,7 @@ export function createBoard(rawConfig: BoardConfig): BoardSpec {
       });
     }
     case 'flower': {
-      const pins = buildFlower7Pins();
+      const pins = buildTracedPins(TRACED_FLOWER_PINS);
       return finalizeBoard({
         id: 'flower',
         name: 'Flor (7 pétalos)',
@@ -717,8 +581,18 @@ export function createBoard(rawConfig: BoardConfig): BoardSpec {
         pins,
       });
     }
+    case 'cat': {
+      const pins = buildTracedPins(TRACED_CAT_PINS);
+      return finalizeBoard({
+        id: 'cat',
+        name: 'Gato',
+        geometry: 'shaped',
+        config,
+        pins,
+      });
+    }
     case 'bunny': {
-      const pins = buildStaggeredHexMaskPins(BUNNY_STAGGERED_MASK);
+      const pins = buildTracedPins(TRACED_BUNNY_PINS);
       return finalizeBoard({
         id: 'bunny',
         name: 'Conejo',
@@ -728,7 +602,7 @@ export function createBoard(rawConfig: BoardConfig): BoardSpec {
       });
     }
     case 'pony': {
-      const pins = buildStaggeredHexMaskPins(PONY_STAGGERED_MASK);
+      const pins = buildTracedPins(TRACED_PONY_PINS);
       return finalizeBoard({
         id: 'pony',
         name: 'Poni / Caballo',

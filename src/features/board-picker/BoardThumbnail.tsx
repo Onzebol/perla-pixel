@@ -175,6 +175,21 @@ export function BoardThumbnail({ kind }: BoardThumbnailProps) {
         </svg>
       );
 
+    case 'cat':
+      return (
+        <svg viewBox="0 0 48 48" className="board-thumb" aria-hidden="true">
+          <path
+            d="M20 10l4.5 5.5h6L35 10l2.2 10.2c1.2 1.8 1.8 4 1.6 6.4-.3 4.8-1.5 9.8-3.8 12.6-2 1.4-5.4 1.8-9.2 1.8-3.2 0-6.2-.5-8.4-1.6-3.8-1.9-7.4-5.4-8.4-10.2-.8-4 .4-8.2 3.2-9.2 2-.7 3.6.8 3.2 3.2-.4 2.6.8 5 3.4 6.2-.6-3.2-.4-6.8.6-9.4L20 10Z"
+            fill="#F5F3FF"
+            stroke="#7C3AED"
+            strokeWidth="1.8"
+            strokeLinejoin="round"
+          />
+          <circle cx="25.5" cy="21" r="1.5" fill="#7C3AED" opacity="0.7" />
+          <circle cx="31.5" cy="21" r="1.5" fill="#7C3AED" opacity="0.7" />
+        </svg>
+      );
+
     case 'bunny':
       return (
         <svg viewBox="0 0 48 48" className="board-thumb" aria-hidden="true">

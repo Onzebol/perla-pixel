@@ -75,6 +75,8 @@ function encodeBoardTag(config: BoardConfig): CompactBoardTag {
       return 15;
     case 'pony':
       return 16;
+    case 'cat':
+      return 17;
   }
 }
 
@@ -111,6 +113,8 @@ function decodeBoardTag(tag: unknown): BoardConfig | null {
         return { kind: 'bunny' };
       case 16:
         return { kind: 'pony' };
+      case 17:
+        return { kind: 'cat' };
       default:
         return null;
     }

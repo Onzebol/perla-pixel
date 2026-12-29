@@ -38,8 +38,25 @@ export type BoardConfig =
   | { kind: 'star-small' }
   | { kind: 'star-large' }
   | { kind: 'flower' }
+  | { kind: 'cat' }
   | { kind: 'bunny' }
   | { kind: 'pony' };
+
+/** Las 8 placas físicas reales verificadas y marcadas como propias en la app. */
+export const OWNED_BOARD_KINDS: ReadonlySet<BoardConfig['kind']> = new Set<BoardConfig['kind']>([
+  'square-medium',
+  'circle-small',
+  'star-small',
+  'heart-small',
+  'flower',
+  'cat',
+  'bunny',
+  'pony',
+]);
+
+export function isOwnedBoardKind(kind: BoardConfig['kind']): boolean {
+  return OWNED_BOARD_KINDS.has(kind);
+}
 
 export interface Pin {
   readonly id: string;

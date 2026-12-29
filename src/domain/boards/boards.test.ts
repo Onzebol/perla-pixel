@@ -206,8 +206,7 @@ describe('domain/boards — generadores de bases', () => {
     const starSmall = createBoard({ kind: 'star-small' });
     const starLarge = createBoard({ kind: 'star-large' });
 
-    expect(heartSmall.pins.length).toBeGreaterThanOrEqual(115);
-    expect(heartSmall.pins.length).toBeLessThanOrEqual(130);
+    expect(heartSmall.pins).toHaveLength(169);
     expect(heartLarge.pins.length).toBeGreaterThanOrEqual(280);
     expect(starSmall.pins).toHaveLength(181);
     expect(starLarge.pins).toHaveLength(253);
@@ -264,7 +263,7 @@ describe('domain/boards — generadores de bases', () => {
     expect(maxiDims.widthCm).toBeCloseTo(29, 5);
   });
 
-  it('genera las placas reales adicionales (cuadrada 21×21, flor de 7 pétalos, conejo y poni) conexas y válidas', () => {
+  it('genera las placas reales calcadas (cuadrada 21×21, flor de 7 pétalos, gato, conejo y poni) conexas y válidas', () => {
     const sqMed = createBoard({ kind: 'square-medium' });
     expect(sqMed.pins).toHaveLength(441);
     expect(sqMed.cols).toBe(21);
@@ -272,30 +271,34 @@ describe('domain/boards — generadores de bases', () => {
     assertGraphConsistency(sqMed);
 
     const flower = createBoard({ kind: 'flower' });
-    expect(flower.pins).toHaveLength(85); // 1 + 7 + 14 + 21 + 7*(3+2+1)
-    expect(flower.pinById.get('0,0')?.neighbors).toHaveLength(7);
+    expect(flower.pins).toHaveLength(130);
     assertGraphConsistency(flower);
 
+    const cat = createBoard({ kind: 'cat' });
+    expect(cat.pins).toHaveLength(189);
+    assertGraphConsistency(cat);
+
     const bunny = createBoard({ kind: 'bunny' });
-    expect(bunny.pins.length).toBeGreaterThanOrEqual(140);
+    expect(bunny.pins).toHaveLength(173);
     assertGraphConsistency(bunny);
 
     const pony = createBoard({ kind: 'pony' });
-    expect(pony.pins.length).toBeGreaterThanOrEqual(180);
+    expect(pony.pins).toHaveLength(355);
     assertGraphConsistency(pony);
   });
 
-  it('calcula contornos con forma real de corazón y estrella que contienen todos los pivotes con margen uniforme', () => {
+  it('calcula contornos poligonales con forma real para corazón grande y estrella (las siluetas calcadas usan base orgánica)', () => {
     expect(getShapedBoardOutline(createBoard({ kind: 'square-large' }))).toBeNull();
     expect(getShapedBoardOutline(createBoard({ kind: 'hex-small' }))).toBeNull();
     expect(getShapedBoardOutline(createBoard({ kind: 'circle-small' }))).toBeNull();
+    expect(getShapedBoardOutline(createBoard({ kind: 'heart-small' }))).toBeNull();
+    expect(getShapedBoardOutline(createBoard({ kind: 'cat' }))).toBeNull();
 
     const cases: Array<{
       config: BoardConfig;
       expectedVertices: number;
       maxFillRatio: number;
     }> = [
-      { config: { kind: 'heart-small' }, expectedVertices: 10, maxFillRatio: 0.82 },
       { config: { kind: 'heart-large' }, expectedVertices: 10, maxFillRatio: 0.82 },
       { config: { kind: 'star-small' }, expectedVertices: 12, maxFillRatio: 0.65 },
       { config: { kind: 'star-large' }, expectedVertices: 12, maxFillRatio: 0.65 },

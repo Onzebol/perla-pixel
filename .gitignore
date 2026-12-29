@@ -4,5 +4,6 @@ coverage
 tools/image-eval/output
 tools/image-eval/samples
 tools/image-eval/reviews.json
+tools/board-tracer/photos
 *.local
 .DS_Store

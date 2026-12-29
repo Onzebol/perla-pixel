@@ -39,6 +39,7 @@ const VALID_BEAD_SIZES = new Set<BeadSize>(['midi', 'mini', 'maxi']);
 const VALID_FINISHES = new Set<BeadFinish>(['solid', 'translucent', 'neon', 'pearl', 'glow']);
 const VALID_BOARD_KINDS = new Set<BoardConfig['kind']>([
   'square-small',
+  'square-medium',
   'square-large',
   'square-multi',
   'square-custom',
@@ -51,6 +52,10 @@ const VALID_BOARD_KINDS = new Set<BoardConfig['kind']>([
   'heart-large',
   'star-small',
   'star-large',
+  'flower',
+  'cat',
+  'bunny',
+  'pony',
 ]);
 
 function validateBoardConfig(raw: unknown): BoardConfig | null {

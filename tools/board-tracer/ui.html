@@ -1,0 +1,1938 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Calco exacto de placas reales — Perla Pixel</title>
+    <style>
+      :root {
+        --bg: #eef2f6;
+        --panel: #ffffff;
+        --subtle: #f5f7fa;
+        --border: #d8e1eb;
+        --ink: #182230;
+        --muted: #5b6b7f;
+        --accent: #0f766e;
+        --accent-soft: #e6f5f3;
+        --ok: #15803d;
+        --warn: #c2410c;
+        --danger: #dc2626;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        font-family:
+          system-ui,
+          -apple-system,
+          'Segoe UI',
+          sans-serif;
+        background: var(--bg);
+        color: var(--ink);
+        height: 100vh;
+        display: grid;
+        grid-template-rows: 56px 1fr;
+        overflow: hidden;
+      }
+      header {
+        background: var(--panel);
+        border-bottom: 1px solid var(--border);
+        padding: 0 1rem;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 1rem;
+      }
+      header h1 {
+        margin: 0;
+        font-size: 1rem;
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+      }
+      .badge-local {
+        font-size: 0.72rem;
+        background: var(--accent-soft);
+        color: var(--accent);
+        padding: 0.15rem 0.55rem;
+        border-radius: 999px;
+        font-weight: 650;
+      }
+      .header-actions {
+        display: flex;
+        align-items: center;
+        gap: 0.45rem;
+      }
+      main {
+        display: grid;
+        grid-template-columns: 230px minmax(0, 1fr) 325px;
+        min-height: 0;
+      }
+      aside {
+        background: var(--panel);
+        border-right: 1px solid var(--border);
+        padding: 0.8rem;
+        overflow-y: auto;
+        display: flex;
+        flex-direction: column;
+        gap: 0.5rem;
+      }
+      aside.right {
+        border-right: none;
+        border-left: 1px solid var(--border);
+        gap: 0.7rem;
+      }
+      .board-item {
+        display: flex;
+        flex-direction: column;
+        gap: 0.15rem;
+        padding: 0.6rem 0.7rem;
+        border: 1.5px solid var(--border);
+        border-radius: 10px;
+        background: var(--subtle);
+        cursor: pointer;
+        text-align: left;
+      }
+      .board-item:hover {
+        border-color: var(--accent);
+      }
+      .board-item.is-active {
+        background: var(--accent-soft);
+        border-color: var(--accent);
+      }
+      .board-item-top {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.4rem;
+        font-weight: 650;
+        font-size: 0.88rem;
+      }
+      .board-item-meta {
+        font-size: 0.74rem;
+        color: var(--muted);
+        font-variant-numeric: tabular-nums;
+      }
+      .status-pill {
+        font-size: 0.68rem;
+        font-weight: 700;
+        padding: 0.1rem 0.45rem;
+        border-radius: 999px;
+      }
+      .status-pill.is-ok {
+        background: #dcfce7;
+        color: #166534;
+      }
+      .status-pill.is-pending {
+        background: #fef3c7;
+        color: #92400e;
+      }
+      .stage-wrap {
+        position: relative;
+        display: flex;
+        flex-direction: column;
+        min-height: 0;
+        overflow: hidden;
+      }
+      .stage-toolbar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.55rem;
+        flex-wrap: wrap;
+        padding: 0.45rem 0.8rem;
+        background: rgba(255, 255, 255, 0.96);
+        border-bottom: 1px solid var(--border);
+        font-size: 0.79rem;
+      }
+      .tool-seg {
+        display: inline-flex;
+        background: var(--subtle);
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        padding: 2px;
+        gap: 2px;
+      }
+      .tool-seg button {
+        border: none;
+        background: transparent;
+        color: var(--ink);
+        padding: 0.3rem 0.62rem;
+        border-radius: 6px;
+        font-size: 0.77rem;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      .tool-seg button.is-active {
+        background: var(--accent);
+        color: #fff;
+      }
+      .tool-seg button.is-danger.is-active {
+        background: var(--danger);
+        color: #fff;
+      }
+      .stage-scroll {
+        flex: 1;
+        overflow: auto;
+        display: flex;
+        align-items: flex-start;
+        justify-content: flex-start;
+        padding: 1.5rem;
+      }
+      canvas#traceCanvas {
+        margin: auto;
+        flex-shrink: 0;
+        background: #1e293b;
+        border-radius: 10px;
+        box-shadow: 0 10px 28px rgba(15, 23, 42, 0.22);
+        touch-action: none;
+      }
+      canvas#previewCanvas {
+        width: 100%;
+        height: 235px;
+        background: var(--bg);
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        display: block;
+      }
+      .btn {
+        padding: 0.4rem 0.78rem;
+        border-radius: 8px;
+        border: 1px solid var(--border);
+        background: var(--panel);
+        color: var(--ink);
+        font-size: 0.79rem;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      .btn:hover {
+        background: var(--subtle);
+      }
+      .btn-primary {
+        background: var(--accent);
+        border-color: var(--accent);
+        color: #fff;
+      }
+      .btn-primary:hover {
+        background: #0d5f59;
+      }
+      .btn-ok {
+        background: var(--ok);
+        border-color: var(--ok);
+        color: #fff;
+      }
+      .btn-ok:hover {
+        background: #166534;
+      }
+      .btn-danger-outline {
+        border-color: #fca5a5;
+        color: var(--danger);
+        background: #fef2f2;
+      }
+      .btn-danger-outline:hover {
+        background: #fee2e2;
+      }
+      .btn-sm {
+        padding: 0.28rem 0.56rem;
+        font-size: 0.74rem;
+      }
+      .section-title {
+        font-size: 0.73rem;
+        font-weight: 700;
+        color: var(--muted);
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+      }
+      .control-box {
+        background: var(--subtle);
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        padding: 0.6rem;
+        display: flex;
+        flex-direction: column;
+        gap: 0.45rem;
+      }
+      .slider-row {
+        display: flex;
+        flex-direction: column;
+        gap: 0.1rem;
+        font-size: 0.75rem;
+        color: var(--muted);
+        font-variant-numeric: tabular-nums;
+      }
+      .slider-row input[type='range'] {
+        width: 100%;
+        accent-color: var(--accent);
+      }
+      .row-inline {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.4rem;
+      }
+      .row-inline select,
+      .row-inline input[type='number'] {
+        padding: 0.22rem 0.4rem;
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        font-size: 0.77rem;
+      }
+      .check-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.3rem;
+        font-size: 0.77rem;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      .toast {
+        position: fixed;
+        bottom: 1rem;
+        left: 50%;
+        transform: translateX(-50%);
+        background: #0f172a;
+        color: #fff;
+        padding: 0.5rem 1rem;
+        border-radius: 999px;
+        font-size: 0.82rem;
+        font-weight: 600;
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity 0.2s ease;
+        z-index: 40;
+      }
+      .toast.show {
+        opacity: 1;
+      }
+      .conn-ok {
+        color: var(--ok);
+        font-weight: 650;
+        font-size: 0.77rem;
+      }
+      .conn-warn {
+        color: var(--warn);
+        font-weight: 650;
+        font-size: 0.77rem;
+      }
+      .hint {
+        margin: 0;
+        font-size: 0.74rem;
+        color: var(--muted);
+        line-height: 1.4;
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>
+        Calco exacto de placas reales
+        <span class="badge-local">Pinchos libres + simetría</span>
+      </h1>
+      <div class="header-actions">
+        <button id="undoBtn" class="btn btn-sm" type="button">↶ Deshacer (Ctrl+Z)</button>
+        <button id="saveDraftBtn" class="btn btn-sm" type="button">Guardar cambios</button>
+        <button id="confirmBtn" class="btn btn-ok btn-sm" type="button">
+          ✓ Confirmar esta placa
+        </button>
+      </div>
+    </header>
+
+    <main>
+      <aside id="boardListSidebar">
+        <span class="section-title">Tus placas reales</span>
+        <div id="boardList" style="display: flex; flex-direction: column; gap: 0.45rem"></div>
+
+        <hr
+          style="border: none; border-top: 1px solid var(--border); width: 100%; margin: 0.4rem 0"
+        />
+        <label class="btn btn-sm" style="text-align: center">
+          + Subir otra foto de placa
+          <input id="uploadInput" type="file" accept="image/*" style="display: none" />
+        </label>
+        <p class="hint">
+          <strong>Atajos:</strong><br />
+          • <strong>1</strong> Mover pincho (arrastra cualquier pincho verde; también puedes
+          arrastrar el punto azul <strong>⊕</strong> del eje/centro de simetría).<br />
+          • <strong>2</strong> Añadir pincho donde hagas clic.<br />
+          • <strong>3</strong> Borrar pincho (o clic derecho en cualquier modo).<br />
+          • Con <strong>Espejo</strong> o <strong>Rotacional N×</strong>, mover, añadir o borrar un
+          pincho repite automáticamente el cambio en sus gemelos.
+        </p>
+      </aside>
+
+      <section class="stage-wrap">
+        <div class="stage-toolbar">
+          <div class="row-inline" style="gap: 0.6rem">
+            <div class="tool-seg" role="group" aria-label="Herramienta de edición">
+              <button id="toolMove" type="button" class="is-active" title="Mover pinchos (1)">
+                ✋ Pinchos (1)
+              </button>
+              <button id="toolAdd" type="button" title="Añadir pinchos (2)">➕ Añadir (2)</button>
+              <button id="toolDelete" type="button" class="is-danger" title="Borrar pinchos (3)">
+                🗑 Borrar (3)
+              </button>
+              <button id="toolPan" type="button" title="Mover la foto con zoom (4 o Espacio)">
+                🖐 Mover foto (4)
+              </button>
+            </div>
+            <div class="tool-seg" role="group" aria-label="Estilo de puntero">
+              <button id="cursorCross" type="button" class="is-active" title="Puntero en cruz (C)">
+                ＋ Cruz
+              </button>
+              <button id="cursorCircle" type="button" title="Puntero en círculo (C)">
+                ○ Círculo
+              </button>
+            </div>
+            <label class="check-pill">
+              <input id="showGuidesCheck" type="checkbox" checked />
+              Ver eje/centro
+            </label>
+          </div>
+          <div class="row-inline" style="gap: 0.45rem">
+            <span>Zoom:</span>
+            <input id="zoomRange" type="range" min="1" max="4" step="0.1" value="1.4" />
+            <span id="zoomLabel">140%</span>
+          </div>
+        </div>
+        <div class="stage-scroll">
+          <canvas id="traceCanvas"></canvas>
+        </div>
+      </section>
+
+      <aside class="right">
+        <span class="section-title">Vista previa en Perla Pixel</span>
+        <canvas id="previewCanvas" width="300" height="235"></canvas>
+        <div class="row-inline">
+          <span id="pinCountLabel" style="font-size: 0.84rem; font-weight: 700">0 pivotes</span>
+          <span id="connLabel" class="conn-ok">✓ 1 pieza conexa</span>
+        </div>
+
+        <div class="control-box">
+          <span class="section-title">Simetría al mover / añadir / borrar</span>
+          <div class="row-inline">
+            <span>Modo</span>
+            <select id="symModeSelect">
+              <option value="none">Sin simetría (libre)</option>
+              <option value="mirror">Espejo izq./der. (Corazón)</option>
+              <option value="radial">Rotacional N× (Flor / Estrella)</option>
+            </select>
+          </div>
+
+          <div id="radialCountRow" class="row-inline" style="display: none">
+            <span>Repeticiones (pétalos/puntas)</span>
+            <input
+              id="symCopiesInput"
+              type="number"
+              min="2"
+              max="12"
+              value="7"
+              style="width: 62px"
+            />
+          </div>
+
+          <label id="symAngleRow" class="slider-row" style="display: none">
+            <span>Ángulo de simetría: <strong id="symAngleVal">0°</strong></span>
+            <input id="symAngleRange" type="range" min="-180" max="180" step="0.5" value="0" />
+          </label>
+
+          <div id="symCenterRow" class="row-inline" style="display: none; gap: 0.4rem">
+            <label style="flex: 1; font-size: 0.74rem; color: var(--muted)">
+              Centro X
+              <input id="symCenterXInput" type="number" step="0.5" style="width: 100%" />
+            </label>
+            <label style="flex: 1; font-size: 0.74rem; color: var(--muted)">
+              Centro Y
+              <input id="symCenterYInput" type="number" step="0.5" style="width: 100%" />
+            </label>
+          </div>
+
+          <div id="symActionsRow" class="row-inline" style="gap: 0.35rem; flex-wrap: wrap">
+            <button
+              id="applySymNowBtn"
+              class="btn btn-primary btn-sm"
+              type="button"
+              style="flex: 1"
+              title="Reconstruye los pinchos simétricos exactos a partir del sector sombreado en azul"
+            >
+              Repetir simetría ahora
+            </button>
+            <button
+              id="clearPinsBtn"
+              class="btn btn-danger-outline btn-sm"
+              type="button"
+              title="Borra todos los pinchos para calcar desde cero (en modo rotacional mantiene el centro)"
+            >
+              Vaciar
+            </button>
+          </div>
+          <p class="hint" id="symHintText">
+            Arrastra el círculo azul <strong>⊕</strong> para centrar la simetría. El sector azul
+            suave es el patrón que se repite al pulsar <em>Repetir simetría ahora</em>.
+          </p>
+        </div>
+
+        <div class="control-box">
+          <div class="row-inline">
+            <span class="section-title">Ajustar foto bajo la repetición</span>
+            <button id="resetPhotoTransformBtn" class="btn btn-sm" type="button">
+              Restablecer
+            </button>
+          </div>
+          <label class="slider-row">
+            <div class="row-inline">
+              <span>Escala de la foto: <strong id="photoScaleVal">100%</strong></span>
+              <span style="display: inline-flex; gap: 3px">
+                <button
+                  id="photoScaleMinus"
+                  class="btn btn-sm"
+                  type="button"
+                  style="padding: 1px 6px"
+                >
+                  −1%
+                </button>
+                <button
+                  id="photoScalePlus"
+                  class="btn btn-sm"
+                  type="button"
+                  style="padding: 1px 6px"
+                >
+                  +1%
+                </button>
+              </span>
+            </div>
+            <input id="photoScaleRange" type="range" min="0.5" max="2.0" step="0.005" value="1" />
+          </label>
+          <label class="slider-row">
+            <span>Rotar foto: <strong id="photoRotVal">0°</strong></span>
+            <input id="photoRotRange" type="range" min="-180" max="180" step="0.5" value="0" />
+          </label>
+          <label class="slider-row">
+            <span>Mover foto X: <strong id="photoOffXVal">0 px</strong></span>
+            <input id="photoOffXRange" type="range" min="-120" max="120" step="0.5" value="0" />
+          </label>
+          <label class="slider-row">
+            <span>Mover foto Y: <strong id="photoOffYVal">0 px</strong></span>
+            <input id="photoOffYRange" type="range" min="-120" max="120" step="0.5" value="0" />
+          </label>
+        </div>
+
+        <details class="control-box">
+          <summary style="cursor: pointer; font-weight: 650; font-size: 0.78rem">
+            Rejilla inicial de referencia (opcional)
+          </summary>
+          <div class="row-inline" style="margin-top: 0.35rem">
+            <span>Tipo</span>
+            <select id="modeSelect">
+              <option value="hex-h">Hex horizontal</option>
+              <option value="hex-v">Hex vertical</option>
+              <option value="rot45">Cuadrada 45°</option>
+              <option value="square">Cuadrada normal</option>
+            </select>
+          </div>
+          <label class="slider-row">
+            <span>Origen X: <strong id="oxVal">0</strong></span>
+            <input id="oxRange" type="range" min="-50" max="300" step="0.5" />
+          </label>
+          <label class="slider-row">
+            <span>Origen Y: <strong id="oyVal">0</strong></span>
+            <input id="oyRange" type="range" min="-50" max="420" step="0.5" />
+          </label>
+          <label class="slider-row">
+            <span>Paso X: <strong id="sxVal">0</strong></span>
+            <input id="sxRange" type="range" min="10" max="35" step="0.05" />
+          </label>
+          <label class="slider-row">
+            <span>Paso Y: <strong id="syVal">0</strong></span>
+            <input id="syRange" type="range" min="10" max="35" step="0.05" />
+          </label>
+          <label class="slider-row">
+            <span>Inclinación rejilla: <strong id="tiltVal">0°</strong></span>
+            <input id="tiltRange" type="range" min="-15" max="15" step="0.1" />
+          </label>
+          <label class="check-pill">
+            <input id="showLatticeCheck" type="checkbox" />
+            Mostrar cruces de la rejilla
+          </label>
+          <button id="regenFromLatticeBtn" class="btn btn-sm" type="button">
+            Restaurar pinchos originales de la rejilla
+          </button>
+        </details>
+
+        <div class="control-box">
+          <span class="section-title">Estado</span>
+          <div id="summaryStatus" class="hint"></div>
+          <p class="hint">
+            Guardado en <code>tools/board-tracer/boards.json</code>. Al confirmar todas, dímelo y
+            las paso tal cual a Perla Pixel.
+          </p>
+        </div>
+      </aside>
+    </main>
+
+    <div id="toast" class="toast">Guardado</div>
+
+    <script>
+      let boards = {};
+      let activeId = null;
+      let activeImg = null;
+      let zoom = 1.4;
+      let tool = 'move'; // 'move' | 'add' | 'delete' | 'pan'
+      let cursorStyle = 'cross'; // 'cross' | 'circle'
+      let spacePressed = false;
+      let undoStack = [];
+
+      // Active drag & pointer state
+      let dragState = null; // { kind: 'sym-center' } | { kind: 'pin', ... } | { kind: 'delete-sweep' } | { kind: 'pan', startX, startY, startScrollLeft, startScrollTop }
+      let hoveredIdx = -1;
+      let pointerPhotoPos = null; // { x, y } while inside canvas
+
+      const stageScroll = document.querySelector('.stage-scroll');
+      const traceCanvas = document.getElementById('traceCanvas');
+      const traceCtx = traceCanvas.getContext('2d');
+      const previewCanvas = document.getElementById('previewCanvas');
+      const previewCtx = previewCanvas.getContext('2d');
+
+      function showToast(msg) {
+        const el = document.getElementById('toast');
+        el.textContent = msg;
+        el.classList.add('show');
+        clearTimeout(el._t);
+        el._t = setTimeout(() => el.classList.remove('show'), 2300);
+      }
+
+      function latticeToPhoto(board, c, r) {
+        let lx = 0;
+        let ly = 0;
+        if (board.mode === 'hex-h') {
+          lx = (c + (r % 2 !== 0 ? 0.5 : 0)) * board.sx;
+          ly = r * board.sy;
+        } else if (board.mode === 'hex-v') {
+          lx = c * board.sx;
+          ly = (r + (c % 2 !== 0 ? 0.5 : 0)) * board.sy;
+        } else if (board.mode === 'rot45') {
+          lx = (c - r) * board.sx;
+          ly = -(c + r) * board.sy;
+        } else {
+          lx = c * board.sx;
+          ly = r * board.sy;
+        }
+        const rad = ((board.tiltDeg || 0) * Math.PI) / 180;
+        const cos = Math.cos(rad);
+        const sin = Math.sin(rad);
+        return {
+          x: Number((board.ox + (lx * cos - ly * sin)).toFixed(2)),
+          y: Number((board.oy + (lx * sin + ly * cos)).toFixed(2)),
+        };
+      }
+
+      function ensureBoardSymmetryAndFreePins(b, imgWidth, imgHeight) {
+        if (!Array.isArray(b.freePins)) {
+          b.freePins = (b.pins || []).map(([c, r]) => latticeToPhoto(b, c, r));
+        }
+        if (!b.symMode) {
+          if (b.id === 'corazon' || b.symmetric) {
+            b.symMode = 'mirror';
+          } else if (b.id === 'flor') {
+            b.symMode = 'radial';
+            b.symCopies = 7;
+          } else {
+            b.symMode = 'none';
+          }
+        }
+        if (typeof b.symCopies !== 'number') {
+          b.symCopies = b.id === 'flor' ? 7 : 6;
+        }
+        if (typeof b.symAngleDeg !== 'number') {
+          b.symAngleDeg = b.symMode === 'mirror' ? b.tiltDeg || 0 : 0;
+        }
+        if (typeof b.photoScale !== 'number') b.photoScale = 1;
+        if (typeof b.photoRotDeg !== 'number') b.photoRotDeg = 0;
+        if (typeof b.photoOffX !== 'number') b.photoOffX = 0;
+        if (typeof b.photoOffY !== 'number') b.photoOffY = 0;
+        if (typeof b.symCenterX !== 'number' || typeof b.symCenterY !== 'number') {
+          if (b.id === 'corazon') {
+            b.symCenterX = b.ox || imgWidth / 2;
+            b.symCenterY = (b.oy || imgHeight * 0.85) - 140;
+          } else if (b.id === 'flor') {
+            b.symCenterX = 216;
+            b.symCenterY = 218;
+          } else {
+            b.symCenterX = Math.round((imgWidth || 400) / 2);
+            b.symCenterY = Math.round((imgHeight || 400) / 2);
+          }
+        }
+      }
+
+      // ── Symmetry math ──────────────────────────────────────────────────────
+
+      function reflectPoint(b, x, y) {
+        const rad = ((b.symAngleDeg || 0) * Math.PI) / 180;
+        const nx = Math.cos(rad);
+        const ny = Math.sin(rad);
+        const d = (x - b.symCenterX) * nx + (y - b.symCenterY) * ny;
+        return {
+          x: x - 2 * d * nx,
+          y: y - 2 * d * ny,
+          signedDist: d,
+        };
+      }
+
+      function rotatePoint(b, x, y, stepIndex) {
+        const n = Math.max(2, b.symCopies || 7);
+        const angle = (2 * Math.PI * stepIndex) / n;
+        const cos = Math.cos(angle);
+        const sin = Math.sin(angle);
+        const dx = x - b.symCenterX;
+        const dy = y - b.symCenterY;
+        return {
+          x: b.symCenterX + dx * cos - dy * sin,
+          y: b.symCenterY + dx * sin + dy * cos,
+        };
+      }
+
+      function estimatePitchPx(pins) {
+        if (!pins || pins.length < 2) return 22;
+        const minDists = [];
+        for (let i = 0; i < pins.length; i++) {
+          let best = Infinity;
+          for (let j = 0; j < pins.length; j++) {
+            if (i === j) continue;
+            const d = Math.hypot(pins[i].x - pins[j].x, pins[i].y - pins[j].y);
+            if (d > 2 && d < best) best = d;
+          }
+          if (Number.isFinite(best)) minDists.push(best);
+        }
+        if (minDists.length === 0) return 22;
+        minDists.sort((a, b) => a - b);
+        return minDists[Math.floor(minDists.length / 2)];
+      }
+
+      function findNearestPinIndex(pins, x, y, maxDist, excludeSet) {
+        let bestIdx = -1;
+        let bestDist = maxDist;
+        for (let i = 0; i < pins.length; i++) {
+          if (excludeSet && excludeSet.has(i)) continue;
+          const d = Math.hypot(pins[i].x - x, pins[i].y - y);
+          if (d <= bestDist) {
+            bestDist = d;
+            bestIdx = i;
+          }
+        }
+        return bestIdx;
+      }
+
+      function findSymmetricSiblings(b, primaryIdx) {
+        const pins = b.freePins;
+        const primary = pins[primaryIdx];
+        if (!primary) return [];
+        const pitch = estimatePitchPx(pins);
+        const tol = Math.max(9, pitch * 0.45);
+        const used = new Set([primaryIdx]);
+        const siblings = [];
+
+        if (b.symMode === 'mirror') {
+          const ref = reflectPoint(b, primary.x, primary.y);
+          if (Math.abs(ref.signedDist) < 5) {
+            // Pin lies on symmetry axis -> snap on axis, no twin
+            return [{ idx: -1, kind: 'axis' }];
+          }
+          const twinIdx = findNearestPinIndex(pins, ref.x, ref.y, tol, used);
+          if (twinIdx >= 0) {
+            siblings.push({ idx: twinIdx, kind: 'mirror' });
+          }
+        } else if (b.symMode === 'radial') {
+          const distCenter = Math.hypot(primary.x - b.symCenterX, primary.y - b.symCenterY);
+          if (distCenter < 6) {
+            return [{ idx: -1, kind: 'center' }];
+          }
+          const n = Math.max(2, b.symCopies || 7);
+          for (let step = 1; step < n; step++) {
+            const rot = rotatePoint(b, primary.x, primary.y, step);
+            const idx = findNearestPinIndex(pins, rot.x, rot.y, tol, used);
+            if (idx >= 0) {
+              used.add(idx);
+              siblings.push({ idx, kind: 'radial', step });
+            }
+          }
+        }
+        return siblings;
+      }
+
+      function pushUndo() {
+        const b = boards[activeId];
+        if (!b) return;
+        undoStack.push(JSON.stringify(b.freePins));
+        if (undoStack.length > 80) undoStack.shift();
+      }
+
+      function computeWorldPinsAndConnectivity(b) {
+        const pins = b.freePins || [];
+        if (pins.length === 0) return { pitch: 22, worldPts: [], edges: [], components: 0 };
+
+        const pitch = estimatePitchPx(pins);
+        const rad =
+          b.symMode === 'mirror' || b.symMode === 'radial'
+            ? (-(b.symAngleDeg || 0) * Math.PI) / 180
+            : 0;
+        const cos = Math.cos(rad);
+        const sin = Math.sin(rad);
+
+        let sumX = 0;
+        let sumY = 0;
+        for (const p of pins) {
+          sumX += p.x;
+          sumY += p.y;
+        }
+        const meanX = sumX / pins.length;
+        const meanY = sumY / pins.length;
+
+        const worldPts = pins.map((p, i) => {
+          const dx = (p.x - meanX) / pitch;
+          const dy = (p.y - meanY) / pitch;
+          return {
+            id: `p${i}`,
+            x: Number((dx * cos - dy * sin).toFixed(3)),
+            y: Number((dx * sin + dy * cos).toFixed(3)),
+          };
+        });
+
+        const maxDist = 1.28;
+        const maxDistSq = maxDist * maxDist;
+        const adj = new Map(worldPts.map((p) => [p.id, []]));
+        const edges = [];
+        for (let i = 0; i < worldPts.length; i++) {
+          for (let j = i + 1; j < worldPts.length; j++) {
+            const dx = worldPts[i].x - worldPts[j].x;
+            const dy = worldPts[i].y - worldPts[j].y;
+            if (dx * dx + dy * dy <= maxDistSq) {
+              adj.get(worldPts[i].id).push(worldPts[j].id);
+              adj.get(worldPts[j].id).push(worldPts[i].id);
+              edges.push([worldPts[i], worldPts[j]]);
+            }
+          }
+        }
+
+        const visited = new Set();
+        let components = 0;
+        for (const p of worldPts) {
+          if (visited.has(p.id)) continue;
+          components++;
+          const q = [p.id];
+          visited.add(p.id);
+          while (q.length) {
+            const cur = q.shift();
+            for (const nxt of adj.get(cur) || []) {
+              if (!visited.has(nxt)) {
+                visited.add(nxt);
+                q.push(nxt);
+              }
+            }
+          }
+        }
+
+        return { pitch, worldPts, edges, components };
+      }
+
+      // ── Rendering ──────────────────────────────────────────────────────────
+
+      function renderSidebar() {
+        const listEl = document.getElementById('boardList');
+        listEl.innerHTML = '';
+        let confirmedCount = 0;
+        const all = Object.values(boards);
+        for (const b of all) {
+          if (b.confirmed) confirmedCount++;
+          const count = Array.isArray(b.freePins) ? b.freePins.length : (b.pins || []).length;
+          const symLabel =
+            b.symMode === 'mirror'
+              ? 'Espejo'
+              : b.symMode === 'radial'
+                ? `Rot. ${b.symCopies || 7}×`
+                : 'Libre';
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = `board-item ${b.id === activeId ? 'is-active' : ''}`;
+          btn.innerHTML = `
+            <div class="board-item-top">
+              <span>${b.name}</span>
+              <span class="status-pill ${b.confirmed ? 'is-ok' : 'is-pending'}">${b.confirmed ? '✓ OK' : 'Revisar'}</span>
+            </div>
+            <div class="board-item-meta">${count} pivotes · ${symLabel}</div>
+          `;
+          btn.onclick = () => selectBoard(b.id);
+          listEl.appendChild(btn);
+        }
+        document.getElementById('summaryStatus').textContent =
+          `${confirmedCount} de ${all.length} placas confirmadas.`;
+      }
+
+      function syncControls() {
+        const b = boards[activeId];
+        if (!b) return;
+        document.getElementById('symModeSelect').value = b.symMode || 'none';
+        document.getElementById('symCopiesInput').value = b.symCopies || 7;
+        document.getElementById('symAngleRange').value = b.symAngleDeg || 0;
+        document.getElementById('symAngleVal').textContent = `${b.symAngleDeg || 0}°`;
+
+        document.getElementById('radialCountRow').style.display =
+          b.symMode === 'radial' ? 'flex' : 'none';
+        document.getElementById('symAngleRow').style.display =
+          b.symMode !== 'none' ? 'flex' : 'none';
+        document.getElementById('symCenterRow').style.display =
+          b.symMode !== 'none' ? 'flex' : 'none';
+        document.getElementById('symCenterXInput').value = Number((b.symCenterX || 0).toFixed(1));
+        document.getElementById('symCenterYInput').value = Number((b.symCenterY || 0).toFixed(1));
+        document.getElementById('applySymNowBtn').style.display =
+          b.symMode !== 'none' ? 'inline-block' : 'none';
+
+        document.getElementById('photoScaleRange').value = b.photoScale || 1;
+        document.getElementById('photoScaleVal').textContent =
+          `${((b.photoScale || 1) * 100).toFixed(1).replace(/\.0$/, '')}%`;
+        document.getElementById('photoRotRange').value = b.photoRotDeg || 0;
+        document.getElementById('photoOffXRange').value = b.photoOffX || 0;
+        document.getElementById('photoOffYRange').value = b.photoOffY || 0;
+        document.getElementById('photoRotVal').textContent = `${b.photoRotDeg || 0}°`;
+        document.getElementById('photoOffXVal').textContent = `${b.photoOffX || 0} px`;
+        document.getElementById('photoOffYVal').textContent = `${b.photoOffY || 0} px`;
+
+        document.getElementById('modeSelect').value = b.mode || 'hex-h';
+        document.getElementById('oxRange').value = b.ox || 0;
+        document.getElementById('oyRange').value = b.oy || 0;
+        document.getElementById('sxRange').value = b.sx || 20;
+        document.getElementById('syRange').value = b.sy || 20;
+        document.getElementById('tiltRange').value = b.tiltDeg || 0;
+        document.getElementById('oxVal').textContent = b.ox || 0;
+        document.getElementById('oyVal').textContent = b.oy || 0;
+        document.getElementById('sxVal').textContent = b.sx || 20;
+        document.getElementById('syVal').textContent = b.sy || 20;
+        document.getElementById('tiltVal').textContent = `${b.tiltDeg || 0}°`;
+      }
+
+      function updateCanvasCursor() {
+        if (dragState?.kind === 'pan') {
+          traceCanvas.style.cursor = 'grabbing';
+          return;
+        }
+        if (tool === 'pan' || spacePressed) {
+          traceCanvas.style.cursor = 'grab';
+          return;
+        }
+        if (cursorStyle === 'circle') {
+          traceCanvas.style.cursor = 'none';
+          return;
+        }
+        traceCanvas.style.cursor =
+          dragState?.kind === 'pin'
+            ? 'grabbing'
+            : tool === 'move'
+              ? 'grab'
+              : tool === 'add'
+                ? 'crosshair'
+                : 'not-allowed';
+      }
+
+      function setCursorStyle(nextStyle) {
+        cursorStyle = nextStyle;
+        document
+          .getElementById('cursorCross')
+          .classList.toggle('is-active', cursorStyle === 'cross');
+        document
+          .getElementById('cursorCircle')
+          .classList.toggle('is-active', cursorStyle === 'circle');
+        updateCanvasCursor();
+        renderAll();
+      }
+
+      function setTool(nextTool) {
+        tool = nextTool;
+        document.getElementById('toolMove').classList.toggle('is-active', tool === 'move');
+        document.getElementById('toolAdd').classList.toggle('is-active', tool === 'add');
+        document.getElementById('toolDelete').classList.toggle('is-active', tool === 'delete');
+        document.getElementById('toolPan').classList.toggle('is-active', tool === 'pan');
+        updateCanvasCursor();
+        renderAll();
+      }
+
+      let lastPadX = null;
+      let lastPadY = null;
+      let lastZoom = null;
+
+      function getCanvasPad(b, img) {
+        if (!b || !img) return { padX: 0, padY: 0 };
+        const ps = Math.max(1, b.photoScale || 1);
+        const rad = Math.abs(((b.photoRotDeg || 0) * Math.PI) / 180);
+        const halfRotW =
+          (Math.abs(Math.cos(rad)) * img.naturalWidth +
+            Math.abs(Math.sin(rad)) * img.naturalHeight) *
+          0.5 *
+          ps;
+        const halfRotH =
+          (Math.abs(Math.sin(rad)) * img.naturalWidth +
+            Math.abs(Math.cos(rad)) * img.naturalHeight) *
+          0.5 *
+          ps;
+        let extraX = Math.max(0, halfRotW - img.naturalWidth / 2) + Math.abs(b.photoOffX || 0);
+        let extraY = Math.max(0, halfRotH - img.naturalHeight / 2) + Math.abs(b.photoOffY || 0);
+
+        for (const p of b.freePins || []) {
+          if (p.x < 0) extraX = Math.max(extraX, -p.x);
+          if (p.x > img.naturalWidth) extraX = Math.max(extraX, p.x - img.naturalWidth);
+          if (p.y < 0) extraY = Math.max(extraY, -p.y);
+          if (p.y > img.naturalHeight) extraY = Math.max(extraY, p.y - img.naturalHeight);
+        }
+
+        const padX = Math.max(24, Math.ceil(extraX + 24));
+        const padY = Math.max(24, Math.ceil(extraY + 24));
+        return { padX, padY };
+      }
+
+      function renderAll() {
+        const b = boards[activeId];
+        if (!b || !activeImg) return;
+
+        const { padX, padY } = getCanvasPad(b, activeImg);
+        const baseW = activeImg.naturalWidth * zoom;
+        const baseH = activeImg.naturalHeight * zoom;
+        const w = Math.round((activeImg.naturalWidth + padX * 2) * zoom);
+        const h = Math.round((activeImg.naturalHeight + padY * 2) * zoom);
+        const toScreenX = (px) => (px + padX) * zoom;
+        const toScreenY = (py) => (py + padY) * zoom;
+
+        if (traceCanvas.width !== w || traceCanvas.height !== h) {
+          const prevPadX = lastPadX;
+          const prevPadY = lastPadY;
+          const prevZoom = lastZoom;
+          traceCanvas.width = w;
+          traceCanvas.height = h;
+          if (prevPadX !== null && prevZoom === zoom) {
+            const stage = document.querySelector('.stage-scroll');
+            if (stage) {
+              stage.scrollLeft += (padX - prevPadX) * zoom;
+              stage.scrollTop += (padY - prevPadY) * zoom;
+            }
+          }
+        }
+        lastPadX = padX;
+        lastPadY = padY;
+        lastZoom = zoom;
+        traceCtx.clearRect(0, 0, w, h);
+        // Draw photo with user-controlled position, scale & rotation — canvas grows so nothing ever clips
+        traceCtx.save();
+        const ps = b.photoScale || 1;
+        const imgCx = toScreenX(activeImg.naturalWidth / 2 + (b.photoOffX || 0));
+        const imgCy = toScreenY(activeImg.naturalHeight / 2 + (b.photoOffY || 0));
+        traceCtx.translate(imgCx, imgCy);
+        if (b.photoRotDeg) {
+          traceCtx.rotate((b.photoRotDeg * Math.PI) / 180);
+        }
+        traceCtx.drawImage(activeImg, (-baseW * ps) / 2, (-baseH * ps) / 2, baseW * ps, baseH * ps);
+        traceCtx.restore();
+
+        // Optional reference lattice crosses
+        if (document.getElementById('showLatticeCheck')?.checked) {
+          traceCtx.save();
+          traceCtx.strokeStyle = 'rgba(255, 80, 80, 0.6)';
+          traceCtx.lineWidth = 1.2;
+          const arm = 3.2 * zoom;
+          const cMin = b.cMin ?? 0;
+          const cMax = b.cMax ?? 20;
+          const rMin = b.rMin ?? 0;
+          const rMax = b.rMax ?? 22;
+          for (let r = rMin; r <= rMax; r++) {
+            for (let c = cMin; c <= cMax; c++) {
+              const pt = latticeToPhoto(b, c, r);
+              const sx = toScreenX(pt.x);
+              const sy = toScreenY(pt.y);
+              if (sx < 0 || sy < 0 || sx > w || sy > h) continue;
+              traceCtx.beginPath();
+              traceCtx.moveTo(sx - arm, sy);
+              traceCtx.lineTo(sx + arm, sy);
+              traceCtx.moveTo(sx, sy - arm);
+              traceCtx.lineTo(sx, sy + arm);
+              traceCtx.stroke();
+            }
+          }
+          traceCtx.restore();
+        }
+
+        // Draw symmetry guides & draggable handle
+        const showGuides = document.getElementById('showGuidesCheck').checked;
+        if (showGuides && b.symMode !== 'none') {
+          const cx = toScreenX(b.symCenterX);
+          const cy = toScreenY(b.symCenterY);
+          traceCtx.save();
+          traceCtx.strokeStyle = 'rgba(56, 189, 248, 0.85)';
+          traceCtx.lineWidth = 1.6;
+          traceCtx.setLineDash([6, 4]);
+
+          if (b.symMode === 'mirror') {
+            const rad = ((b.symAngleDeg || 0) * Math.PI) / 180;
+            const ux = -Math.sin(rad);
+            const uy = Math.cos(rad);
+            const L = Math.max(w, h) * 1.2;
+            traceCtx.beginPath();
+            traceCtx.moveTo(cx - ux * L, cy - uy * L);
+            traceCtx.lineTo(cx + ux * L, cy + uy * L);
+            traceCtx.stroke();
+          } else if (b.symMode === 'radial') {
+            const n = Math.max(2, b.symCopies || 7);
+            const L = Math.max(w, h) * 0.7;
+            const baseAngle = -Math.PI / 2 + ((b.symAngleDeg || 0) * Math.PI) / 180;
+            const halfSector = Math.PI / n;
+
+            // Highlight primary sector so the user clearly sees which petal repeats
+            traceCtx.save();
+            traceCtx.beginPath();
+            traceCtx.moveTo(cx, cy);
+            traceCtx.arc(cx, cy, L, baseAngle - halfSector, baseAngle + halfSector);
+            traceCtx.closePath();
+            traceCtx.fillStyle = 'rgba(56, 189, 248, 0.13)';
+            traceCtx.fill();
+            traceCtx.restore();
+
+            for (let i = 0; i < n; i++) {
+              const a = baseAngle - halfSector + (2 * Math.PI * i) / n;
+              traceCtx.beginPath();
+              traceCtx.moveTo(cx, cy);
+              traceCtx.lineTo(cx + Math.cos(a) * L, cy + Math.sin(a) * L);
+              traceCtx.stroke();
+            }
+          }
+
+          traceCtx.setLineDash([]);
+          // Blue draggable handle at symmetry center
+          traceCtx.beginPath();
+          traceCtx.arc(cx, cy, 9, 0, Math.PI * 2);
+          traceCtx.fillStyle = 'rgba(14, 165, 233, 0.28)';
+          traceCtx.fill();
+          traceCtx.strokeStyle = '#0284C7';
+          traceCtx.lineWidth = 2.5;
+          traceCtx.stroke();
+          traceCtx.beginPath();
+          traceCtx.moveTo(cx - 5, cy);
+          traceCtx.lineTo(cx + 5, cy);
+          traceCtx.moveTo(cx, cy - 5);
+          traceCtx.lineTo(cx, cy + 5);
+          traceCtx.stroke();
+          traceCtx.restore();
+        }
+
+        // Determine currently highlighted pins (hovered or dragged + its symmetric siblings)
+        const activeHighlight = new Set();
+        const focusIdx =
+          dragState?.kind === 'pin' ? dragState.primaryIdx : hoveredIdx >= 0 ? hoveredIdx : -1;
+        if (focusIdx >= 0 && b.freePins[focusIdx]) {
+          activeHighlight.add(focusIdx);
+          if (dragState?.kind === 'pin') {
+            for (const s of dragState.siblings) {
+              if (s.idx >= 0) activeHighlight.add(s.idx);
+            }
+          } else {
+            for (const s of findSymmetricSiblings(b, focusIdx)) {
+              if (s.idx >= 0) activeHighlight.add(s.idx);
+            }
+          }
+        }
+
+        const rPin = Math.max(5.5, 6.2 * zoom);
+        for (let i = 0; i < b.freePins.length; i++) {
+          const p = b.freePins[i];
+          const sx = toScreenX(p.x);
+          const sy = toScreenY(p.y);
+          const isFocus = i === focusIdx;
+          const isTwin = !isFocus && activeHighlight.has(i);
+
+          traceCtx.beginPath();
+          traceCtx.arc(sx, sy, isFocus ? rPin + 1.5 : rPin, 0, Math.PI * 2);
+          if (isFocus) {
+            traceCtx.fillStyle =
+              tool === 'delete' ? 'rgba(239, 68, 68, 0.35)' : 'rgba(250, 204, 21, 0.35)';
+            traceCtx.strokeStyle = tool === 'delete' ? '#EF4444' : '#FACC15';
+            traceCtx.lineWidth = Math.max(2.5, 2.8 * zoom);
+          } else if (isTwin) {
+            traceCtx.fillStyle = 'rgba(56, 189, 248, 0.30)';
+            traceCtx.strokeStyle = '#38BDF8';
+            traceCtx.lineWidth = Math.max(2.2, 2.4 * zoom);
+          } else {
+            traceCtx.fillStyle = 'rgba(16, 185, 129, 0.18)';
+            traceCtx.strokeStyle = '#00FF66';
+            traceCtx.lineWidth = Math.max(1.8, 2.0 * zoom);
+          }
+          traceCtx.fill();
+          traceCtx.stroke();
+
+          // Tiny center dot so dead-center alignment on peg highlight is unmistakable
+          traceCtx.beginPath();
+          traceCtx.arc(sx, sy, 1.5, 0, Math.PI * 2);
+          traceCtx.fillStyle = isFocus ? '#FACC15' : '#FFFFFF';
+          traceCtx.fill();
+        }
+
+        // Custom hollow circle cursor (+ symmetric ghost circles when adding)
+        if (cursorStyle === 'circle' && pointerPhotoPos && tool !== 'pan' && !spacePressed) {
+          const cx = toScreenX(pointerPhotoPos.x);
+          const cy = toScreenY(pointerPhotoPos.y);
+          const cursorColor =
+            tool === 'delete' ? '#EF4444' : tool === 'add' ? '#FACC15' : '#38BDF8';
+
+          const drawRingCursor = (px, py, radius, color, isGhost) => {
+            traceCtx.save();
+            traceCtx.beginPath();
+            traceCtx.arc(px, py, radius, 0, Math.PI * 2);
+            traceCtx.strokeStyle = isGhost ? 'rgba(0, 0, 0, 0.45)' : 'rgba(0, 0, 0, 0.75)';
+            traceCtx.lineWidth = isGhost ? 2.5 : 3.5;
+            traceCtx.stroke();
+
+            traceCtx.beginPath();
+            traceCtx.arc(px, py, radius, 0, Math.PI * 2);
+            traceCtx.strokeStyle = color;
+            traceCtx.lineWidth = isGhost ? 1.5 : 2;
+            if (isGhost) traceCtx.setLineDash([3, 3]);
+            traceCtx.stroke();
+            traceCtx.setLineDash([]);
+
+            if (!isGhost) {
+              traceCtx.beginPath();
+              traceCtx.arc(px, py, 1.6, 0, Math.PI * 2);
+              traceCtx.fillStyle = color;
+              traceCtx.fill();
+            }
+            traceCtx.restore();
+          };
+
+          drawRingCursor(cx, cy, rPin + 1, cursorColor, false);
+
+          // In Add mode with symmetry enabled, show ghost circles where symmetric copies will land
+          if (tool === 'add' && b.symMode !== 'none') {
+            if (b.symMode === 'mirror') {
+              const ref = reflectPoint(b, pointerPhotoPos.x, pointerPhotoPos.y);
+              if (Math.abs(ref.signedDist) >= 5) {
+                drawRingCursor(toScreenX(ref.x), toScreenY(ref.y), rPin, '#38BDF8', true);
+              }
+            } else if (b.symMode === 'radial') {
+              const distCenter = Math.hypot(
+                pointerPhotoPos.x - b.symCenterX,
+                pointerPhotoPos.y - b.symCenterY,
+              );
+              if (distCenter >= 6) {
+                const n = Math.max(2, b.symCopies || 7);
+                for (let step = 1; step < n; step++) {
+                  const rot = rotatePoint(b, pointerPhotoPos.x, pointerPhotoPos.y, step);
+                  drawRingCursor(toScreenX(rot.x), toScreenY(rot.y), rPin, '#38BDF8', true);
+                }
+              }
+            }
+          }
+        }
+
+        renderPreview(b);
+        renderSidebar();
+      }
+
+      function renderPreview(b) {
+        const w = previewCanvas.width;
+        const h = previewCanvas.height;
+        previewCtx.clearRect(0, 0, w, h);
+
+        const { worldPts, edges, components } = computeWorldPinsAndConnectivity(b);
+        document.getElementById('pinCountLabel').textContent = `${worldPts.length} pivotes`;
+        const connEl = document.getElementById('connLabel');
+        if (components === 1) {
+          connEl.className = 'conn-ok';
+          connEl.textContent = '✓ 1 pieza conexa';
+        } else if (components === 0) {
+          connEl.className = 'conn-warn';
+          connEl.textContent = 'Sin pivotes';
+        } else {
+          connEl.className = 'conn-warn';
+          connEl.textContent = `⚠ ${components} piezas separadas`;
+        }
+
+        if (worldPts.length === 0) return;
+        let minX = Infinity,
+          maxX = -Infinity,
+          minY = Infinity,
+          maxY = -Infinity;
+        for (const p of worldPts) {
+          if (p.x < minX) minX = p.x;
+          if (p.x > maxX) maxX = p.x;
+          if (p.y < minY) minY = p.y;
+          if (p.y > maxY) maxY = p.y;
+        }
+        const spanW = maxX - minX + 2.4;
+        const spanH = maxY - minY + 2.4;
+        const scale = Math.min((w - 20) / spanW, (h - 20) / spanH);
+        const cx = (minX + maxX) / 2;
+        const cy = (minY + maxY) / 2;
+        const toPx = (p) => ({ x: w / 2 + (p.x - cx) * scale, y: h / 2 + (p.y - cy) * scale });
+
+        const padPx = 0.78 * scale;
+        previewCtx.save();
+        previewCtx.beginPath();
+        for (const p of worldPts) {
+          const sp = toPx(p);
+          previewCtx.moveTo(sp.x, sp.y);
+          previewCtx.lineTo(sp.x + 0.01, sp.y);
+        }
+        for (const [a, c] of edges) {
+          const sa = toPx(a);
+          const sc = toPx(c);
+          previewCtx.moveTo(sa.x, sa.y);
+          previewCtx.lineTo(sc.x, sc.y);
+        }
+        previewCtx.lineCap = 'round';
+        previewCtx.lineJoin = 'round';
+        previewCtx.strokeStyle = '#94A3B8';
+        previewCtx.lineWidth = padPx * 2 + 2.5;
+        previewCtx.stroke();
+        previewCtx.strokeStyle = '#FBFDFE';
+        previewCtx.lineWidth = padPx * 2;
+        previewCtx.stroke();
+        previewCtx.restore();
+
+        const pegR = Math.max(1.5, scale * 0.22);
+        previewCtx.fillStyle = '#0F766E';
+        for (const p of worldPts) {
+          const sp = toPx(p);
+          previewCtx.beginPath();
+          previewCtx.arc(sp.x, sp.y, pegR, 0, Math.PI * 2);
+          previewCtx.fill();
+        }
+      }
+
+      // ── Pointer interactions ───────────────────────────────────────────────
+
+      function pointerToPhoto(e) {
+        const rect = traceCanvas.getBoundingClientRect();
+        const { padX, padY } = getCanvasPad(boards[activeId], activeImg);
+        return {
+          x: (e.clientX - rect.left) / zoom - padX,
+          y: (e.clientY - rect.top) / zoom - padY,
+        };
+      }
+
+      function deletePinWithSymmetry(b, idx) {
+        if (idx < 0 || idx >= b.freePins.length) return;
+        const siblings = findSymmetricSiblings(b, idx);
+        const toRemove = new Set([idx]);
+        for (const s of siblings) {
+          if (s.idx >= 0) toRemove.add(s.idx);
+        }
+        b.freePins = b.freePins.filter((_, i) => !toRemove.has(i));
+        b.confirmed = false;
+        hoveredIdx = -1;
+        renderAll();
+      }
+
+      function addPinWithSymmetry(b, x, y) {
+        const pitch = estimatePitchPx(b.freePins);
+        const dupTol = Math.max(4, pitch * 0.22);
+        const toAdd = [];
+
+        if (b.symMode === 'mirror') {
+          const ref = reflectPoint(b, x, y);
+          if (Math.abs(ref.signedDist) < 5) {
+            // Snap cleanly onto mirror axis
+            toAdd.push({
+              x: Number(((x + ref.x) / 2).toFixed(2)),
+              y: Number(((y + ref.y) / 2).toFixed(2)),
+            });
+          } else {
+            toAdd.push({ x: Number(x.toFixed(2)), y: Number(y.toFixed(2)) });
+            toAdd.push({ x: Number(ref.x.toFixed(2)), y: Number(ref.y.toFixed(2)) });
+          }
+        } else if (b.symMode === 'radial') {
+          const distCenter = Math.hypot(x - b.symCenterX, y - b.symCenterY);
+          if (distCenter < 6) {
+            toAdd.push({ x: Number(b.symCenterX.toFixed(2)), y: Number(b.symCenterY.toFixed(2)) });
+          } else {
+            const n = Math.max(2, b.symCopies || 7);
+            for (let step = 0; step < n; step++) {
+              const rot = rotatePoint(b, x, y, step);
+              toAdd.push({ x: Number(rot.x.toFixed(2)), y: Number(rot.y.toFixed(2)) });
+            }
+          }
+        } else {
+          toAdd.push({ x: Number(x.toFixed(2)), y: Number(y.toFixed(2)) });
+        }
+
+        let added = 0;
+        for (const pt of toAdd) {
+          if (findNearestPinIndex(b.freePins, pt.x, pt.y, dupTol) === -1) {
+            b.freePins.push(pt);
+            added++;
+          }
+        }
+        if (added > 0) {
+          b.confirmed = false;
+          renderAll();
+        }
+      }
+
+      traceCanvas.addEventListener('contextmenu', (e) => e.preventDefault());
+
+      traceCanvas.addEventListener('pointerdown', (e) => {
+        const b = boards[activeId];
+        if (!b) return;
+        const pt = pointerToPhoto(e);
+        const hitRadius = Math.max(8, 9 / zoom + 3);
+
+        // Right-click = instant delete pin (with symmetry)
+        if (e.button === 2) {
+          const idx = findNearestPinIndex(b.freePins, pt.x, pt.y, hitRadius);
+          if (idx >= 0) {
+            pushUndo();
+            deletePinWithSymmetry(b, idx);
+          }
+          return;
+        }
+
+        // Middle-click or Pan tool or Space+drag = pan the zoomed photo freely
+        if (e.button === 1 || (e.button === 0 && (tool === 'pan' || spacePressed))) {
+          e.preventDefault();
+          traceCanvas.setPointerCapture(e.pointerId);
+          dragState = {
+            kind: 'pan',
+            startX: e.clientX,
+            startY: e.clientY,
+            startScrollLeft: stageScroll.scrollLeft,
+            startScrollTop: stageScroll.scrollTop,
+          };
+          updateCanvasCursor();
+          return;
+        }
+
+        if (e.button !== 0) return;
+
+        // Check if dragging the blue symmetry handle first (when visible and in Move mode)
+        const showGuides = document.getElementById('showGuidesCheck').checked;
+        if (
+          tool === 'move' &&
+          showGuides &&
+          b.symMode !== 'none' &&
+          Math.hypot(pt.x - b.symCenterX, pt.y - b.symCenterY) <= Math.max(9, 11 / zoom)
+        ) {
+          traceCanvas.setPointerCapture(e.pointerId);
+          dragState = { kind: 'sym-center' };
+          return;
+        }
+
+        if (tool === 'move') {
+          const idx = findNearestPinIndex(b.freePins, pt.x, pt.y, hitRadius);
+          if (idx >= 0) {
+            traceCanvas.setPointerCapture(e.pointerId);
+            pushUndo();
+            const siblings = findSymmetricSiblings(b, idx);
+            dragState = { kind: 'pin', primaryIdx: idx, siblings };
+            updateCanvasCursor();
+            renderAll();
+          }
+          return;
+        }
+
+        if (tool === 'add') {
+          pushUndo();
+          addPinWithSymmetry(b, pt.x, pt.y);
+          return;
+        }
+
+        if (tool === 'delete') {
+          traceCanvas.setPointerCapture(e.pointerId);
+          dragState = { kind: 'delete-sweep' };
+          const idx = findNearestPinIndex(b.freePins, pt.x, pt.y, hitRadius);
+          if (idx >= 0) {
+            pushUndo();
+            deletePinWithSymmetry(b, idx);
+          }
+        }
+      });
+
+      traceCanvas.addEventListener('pointermove', (e) => {
+        const b = boards[activeId];
+        if (!b) return;
+
+        if (dragState?.kind === 'pan') {
+          stageScroll.scrollLeft = dragState.startScrollLeft - (e.clientX - dragState.startX);
+          stageScroll.scrollTop = dragState.startScrollTop - (e.clientY - dragState.startY);
+          return;
+        }
+
+        const pt = pointerToPhoto(e);
+        pointerPhotoPos = pt;
+
+        if (dragState?.kind === 'sym-center') {
+          b.symCenterX = Number(pt.x.toFixed(1));
+          b.symCenterY = Number(pt.y.toFixed(1));
+          document.getElementById('symCenterXInput').value = b.symCenterX;
+          document.getElementById('symCenterYInput').value = b.symCenterY;
+          renderAll();
+          return;
+        }
+
+        if (dragState?.kind === 'pin') {
+          const primary = b.freePins[dragState.primaryIdx];
+          if (!primary) return;
+
+          if (b.symMode === 'mirror') {
+            const ref = reflectPoint(b, pt.x, pt.y);
+            const isAxisPin = dragState.siblings.some((s) => s.kind === 'axis');
+            if (isAxisPin) {
+              primary.x = Number(((pt.x + ref.x) / 2).toFixed(2));
+              primary.y = Number(((pt.y + ref.y) / 2).toFixed(2));
+            } else {
+              primary.x = Number(pt.x.toFixed(2));
+              primary.y = Number(pt.y.toFixed(2));
+              for (const s of dragState.siblings) {
+                if (s.kind === 'mirror' && s.idx >= 0 && b.freePins[s.idx]) {
+                  b.freePins[s.idx].x = Number(ref.x.toFixed(2));
+                  b.freePins[s.idx].y = Number(ref.y.toFixed(2));
+                }
+              }
+            }
+          } else if (b.symMode === 'radial') {
+            const isCenterPin = dragState.siblings.some((s) => s.kind === 'center');
+            if (isCenterPin) {
+              primary.x = Number(b.symCenterX.toFixed(2));
+              primary.y = Number(b.symCenterY.toFixed(2));
+            } else {
+              primary.x = Number(pt.x.toFixed(2));
+              primary.y = Number(pt.y.toFixed(2));
+              for (const s of dragState.siblings) {
+                if (s.kind === 'radial' && s.idx >= 0 && b.freePins[s.idx]) {
+                  const rot = rotatePoint(b, pt.x, pt.y, s.step);
+                  b.freePins[s.idx].x = Number(rot.x.toFixed(2));
+                  b.freePins[s.idx].y = Number(rot.y.toFixed(2));
+                }
+              }
+            }
+          } else {
+            primary.x = Number(pt.x.toFixed(2));
+            primary.y = Number(pt.y.toFixed(2));
+          }
+
+          b.confirmed = false;
+          renderAll();
+          return;
+        }
+
+        if (dragState?.kind === 'delete-sweep') {
+          const hitRadius = Math.max(8, 9 / zoom + 3);
+          const idx = findNearestPinIndex(b.freePins, pt.x, pt.y, hitRadius);
+          if (idx >= 0) {
+            deletePinWithSymmetry(b, idx);
+          }
+          return;
+        }
+
+        const hitRadius = Math.max(8, 9 / zoom + 3);
+        const nextHover = findNearestPinIndex(b.freePins, pt.x, pt.y, hitRadius);
+        if (nextHover !== hoveredIdx || cursorStyle === 'circle') {
+          hoveredIdx = nextHover;
+          renderAll();
+        }
+      });
+
+      traceCanvas.addEventListener('pointerleave', () => {
+        if (pointerPhotoPos !== null || hoveredIdx !== -1) {
+          pointerPhotoPos = null;
+          hoveredIdx = -1;
+          renderAll();
+        }
+      });
+
+      const endDrag = () => {
+        dragState = null;
+        updateCanvasCursor();
+      };
+      traceCanvas.addEventListener('pointerup', endDrag);
+      traceCanvas.addEventListener('pointercancel', endDrag);
+
+      // ── Actions & controls ─────────────────────────────────────────────────
+
+      function selectBoard(id) {
+        activeId = id;
+        undoStack = [];
+        hoveredIdx = -1;
+        dragState = null;
+        lastPadX = null;
+        lastPadY = null;
+        lastZoom = null;
+        const b = boards[id];
+        const img = new Image();
+        img.onload = () => {
+          activeImg = img;
+          ensureBoardSymmetryAndFreePins(b, img.naturalWidth, img.naturalHeight);
+          syncControls();
+          renderAll();
+        };
+        img.src = `/photos/${encodeURIComponent(b.photo)}?t=${Date.now()}`;
+      }
+
+      async function saveCurrent(confirmedFlag) {
+        const b = boards[activeId];
+        if (!b) return;
+        if (typeof confirmedFlag === 'boolean') b.confirmed = confirmedFlag;
+        const { worldPts, pitch } = computeWorldPinsAndConnectivity(b);
+        const payload = {
+          ...b,
+          pitchPx: Number(pitch.toFixed(2)),
+          worldPins: worldPts.map((p) => [p.x, p.y]),
+        };
+        const resp = await fetch('/api/save-board', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        if (resp.ok) {
+          boards[activeId] = payload;
+          renderSidebar();
+          showToast(
+            b.confirmed
+              ? `✓ ${b.name} confirmada (${worldPts.length} pivotes)`
+              : `Cambios de ${b.name} guardados`,
+          );
+        }
+      }
+
+      document.getElementById('toolMove').onclick = () => setTool('move');
+      document.getElementById('toolAdd').onclick = () => setTool('add');
+      document.getElementById('toolDelete').onclick = () => setTool('delete');
+      document.getElementById('toolPan').onclick = () => setTool('pan');
+      document.getElementById('cursorCross').onclick = () => setCursorStyle('cross');
+      document.getElementById('cursorCircle').onclick = () => setCursorStyle('circle');
+      document.getElementById('saveDraftBtn').onclick = () => saveCurrent();
+      document.getElementById('confirmBtn').onclick = () => saveCurrent(true);
+
+      document.getElementById('undoBtn').onclick = () => {
+        const b = boards[activeId];
+        if (!b || undoStack.length === 0) return;
+        b.freePins = JSON.parse(undoStack.pop());
+        renderAll();
+      };
+
+      document.getElementById('applySymNowBtn').onclick = () => {
+        const b = boards[activeId];
+        if (!b || b.symMode === 'none') return;
+        pushUndo();
+        const pitch = estimatePitchPx(b.freePins);
+        const dupTol = Math.max(5, pitch * 0.35);
+        const nextPins = [];
+
+        const pushUnique = (x, y) => {
+          if (findNearestPinIndex(nextPins, x, y, dupTol) === -1) {
+            nextPins.push({ x: Number(x.toFixed(2)), y: Number(y.toFixed(2)) });
+          }
+        };
+
+        if (b.symMode === 'mirror') {
+          // Keep right half + center axis and mirror cleanly to the left
+          for (const p of b.freePins) {
+            const ref = reflectPoint(b, p.x, p.y);
+            if (Math.abs(ref.signedDist) < 6) {
+              pushUnique((p.x + ref.x) / 2, (p.y + ref.y) / 2);
+            } else if (ref.signedDist > 0) {
+              pushUnique(p.x, p.y);
+              pushUnique(ref.x, ref.y);
+            }
+          }
+          showToast('Simetría espejo aplicada desde el lado derecho');
+        } else if (b.symMode === 'radial') {
+          // Keep primary highlighted petal sector (baseAngle ± pi/N) + center and repeat N times
+          const n = Math.max(2, b.symCopies || 7);
+          const halfSector = Math.PI / n;
+          const baseAngle = -Math.PI / 2 + ((b.symAngleDeg || 0) * Math.PI) / 180;
+          for (const p of b.freePins) {
+            const dist = Math.hypot(p.x - b.symCenterX, p.y - b.symCenterY);
+            if (dist < 6) {
+              pushUnique(b.symCenterX, b.symCenterY);
+              continue;
+            }
+            const angle = Math.atan2(p.y - b.symCenterY, p.x - b.symCenterX);
+            let diff = angle - baseAngle;
+            while (diff > Math.PI) diff -= Math.PI * 2;
+            while (diff < -Math.PI) diff += Math.PI * 2;
+            if (Math.abs(diff) <= halfSector + 0.02) {
+              for (let step = 0; step < n; step++) {
+                const rot = rotatePoint(b, p.x, p.y, step);
+                pushUnique(rot.x, rot.y);
+              }
+            }
+          }
+          showToast(`Simetría rotacional ${n}× aplicada desde el pétalo azul`);
+        }
+
+        b.freePins = nextPins;
+        b.confirmed = false;
+        renderAll();
+      };
+
+      document.getElementById('clearPinsBtn').onclick = () => {
+        const b = boards[activeId];
+        if (!b) return;
+        pushUndo();
+        b.freePins =
+          b.symMode === 'radial'
+            ? [{ x: Number(b.symCenterX.toFixed(2)), y: Number(b.symCenterY.toFixed(2)) }]
+            : [];
+        b.confirmed = false;
+        setTool('add');
+        renderAll();
+        showToast('Pinchos borrados · Usa Añadir para marcar desde cero');
+      };
+
+      document.getElementById('regenFromLatticeBtn').onclick = () => {
+        const b = boards[activeId];
+        if (!b || !Array.isArray(b.pins)) return;
+        pushUndo();
+        b.freePins = b.pins.map(([c, r]) => latticeToPhoto(b, c, r));
+        b.confirmed = false;
+        renderAll();
+        showToast('Pinchos regenerados desde la rejilla');
+      };
+
+      window.addEventListener('keydown', (e) => {
+        if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+          e.preventDefault();
+          document.getElementById('undoBtn').click();
+          return;
+        }
+        if (e.code === 'Space') {
+          e.preventDefault();
+          if (!spacePressed) {
+            spacePressed = true;
+            updateCanvasCursor();
+            renderAll();
+          }
+          return;
+        }
+        if (e.key === '1') setTool('move');
+        if (e.key === '2') setTool('add');
+        if (e.key === '3') setTool('delete');
+        if (e.key === '4') setTool('pan');
+        if (e.key.toLowerCase() === 'c') {
+          setCursorStyle(cursorStyle === 'cross' ? 'circle' : 'cross');
+        }
+      });
+
+      window.addEventListener('keyup', (e) => {
+        if (e.code === 'Space' && spacePressed) {
+          spacePressed = false;
+          updateCanvasCursor();
+          renderAll();
+        }
+      });
+
+      window.addEventListener('blur', () => {
+        if (spacePressed) {
+          spacePressed = false;
+          updateCanvasCursor();
+        }
+      });
+
+      document.getElementById('zoomRange').oninput = (e) => {
+        zoom = Number(e.target.value);
+        document.getElementById('zoomLabel').textContent = `${Math.round(zoom * 100)}%`;
+        renderAll();
+      };
+      document.getElementById('showGuidesCheck').onchange = renderAll;
+
+      document.getElementById('symModeSelect').onchange = (e) => {
+        const b = boards[activeId];
+        if (!b) return;
+        b.symMode = e.target.value;
+        syncControls();
+        renderAll();
+      };
+      document.getElementById('symCopiesInput').oninput = (e) => {
+        const b = boards[activeId];
+        if (!b) return;
+        b.symCopies = Math.max(2, Math.min(12, Number(e.target.value) || 7));
+        renderAll();
+      };
+      document.getElementById('symAngleRange').oninput = (e) => {
+        const b = boards[activeId];
+        if (!b) return;
+        b.symAngleDeg = Number(e.target.value);
+        document.getElementById('symAngleVal').textContent = `${b.symAngleDeg}°`;
+        renderAll();
+      };
+      document.getElementById('symCenterXInput').oninput = (e) => {
+        const b = boards[activeId];
+        if (!b) return;
+        b.symCenterX = Number(e.target.value) || 0;
+        renderAll();
+      };
+      document.getElementById('symCenterYInput').oninput = (e) => {
+        const b = boards[activeId];
+        if (!b) return;
+        b.symCenterY = Number(e.target.value) || 0;
+        renderAll();
+      };
+
+      function updatePhotoScale(nextScale) {
+        const b = boards[activeId];
+        if (!b) return;
+        b.photoScale = Number(Math.max(0.5, Math.min(2.0, nextScale)).toFixed(3));
+        document.getElementById('photoScaleRange').value = b.photoScale;
+        document.getElementById('photoScaleVal').textContent =
+          `${(b.photoScale * 100).toFixed(1).replace(/\.0$/, '')}%`;
+        renderAll();
+      }
+      document.getElementById('photoScaleRange').oninput = (e) =>
+        updatePhotoScale(Number(e.target.value));
+      document.getElementById('photoScaleMinus').onclick = () =>
+        updatePhotoScale((boards[activeId]?.photoScale || 1) - 0.01);
+      document.getElementById('photoScalePlus').onclick = () =>
+        updatePhotoScale((boards[activeId]?.photoScale || 1) + 0.01);
+
+      document.getElementById('photoRotRange').oninput = (e) => {
+        const b = boards[activeId];
+        if (!b) return;
+        b.photoRotDeg = Number(e.target.value);
+        document.getElementById('photoRotVal').textContent = `${b.photoRotDeg}°`;
+        renderAll();
+      };
+      document.getElementById('photoOffXRange').oninput = (e) => {
+        const b = boards[activeId];
+        if (!b) return;
+        b.photoOffX = Number(e.target.value);
+        document.getElementById('photoOffXVal').textContent = `${b.photoOffX} px`;
+        renderAll();
+      };
+      document.getElementById('photoOffYRange').oninput = (e) => {
+        const b = boards[activeId];
+        if (!b) return;
+        b.photoOffY = Number(e.target.value);
+        document.getElementById('photoOffYVal').textContent = `${b.photoOffY} px`;
+        renderAll();
+      };
+      document.getElementById('resetPhotoTransformBtn').onclick = () => {
+        const b = boards[activeId];
+        if (!b) return;
+        b.photoScale = 1;
+        b.photoRotDeg = 0;
+        b.photoOffX = 0;
+        b.photoOffY = 0;
+        syncControls();
+        renderAll();
+      };
+
+      function transformPointBetweenLattices(pt, prev, next) {
+        const prevRad = ((prev.tiltDeg || 0) * Math.PI) / 180;
+        const pCos = Math.cos(-prevRad);
+        const pSin = Math.sin(-prevRad);
+        const dx = pt.x - (prev.ox || 0);
+        const dy = pt.y - (prev.oy || 0);
+        const lx = dx * pCos - dy * pSin;
+        const ly = dx * pSin + dy * pCos;
+        const normX = lx / Math.max(0.1, prev.sx || 20);
+        const normY = ly / Math.max(0.1, prev.sy || 20);
+
+        const nextRad = ((next.tiltDeg || 0) * Math.PI) / 180;
+        const nCos = Math.cos(nextRad);
+        const nSin = Math.sin(nextRad);
+        const nlx = normX * (next.sx || 20);
+        const nly = normY * (next.sy || 20);
+        return {
+          x: Number(((next.ox || 0) + (nlx * nCos - nly * nSin)).toFixed(2)),
+          y: Number(((next.oy || 0) + (nlx * nSin + nly * nCos)).toFixed(2)),
+        };
+      }
+
+      document.getElementById('showLatticeCheck').onchange = renderAll;
+
+      for (const [id, field, labelId, suffix = ''] of [
+        ['oxRange', 'ox', 'oxVal'],
+        ['oyRange', 'oy', 'oyVal'],
+        ['sxRange', 'sx', 'sxVal'],
+        ['syRange', 'sy', 'syVal'],
+        ['tiltRange', 'tiltDeg', 'tiltVal', '°'],
+      ]) {
+        const sliderEl = document.getElementById(id);
+        sliderEl.onpointerdown = () => pushUndo();
+        sliderEl.oninput = (e) => {
+          const b = boards[activeId];
+          if (!b) return;
+          const prev = {
+            ox: b.ox,
+            oy: b.oy,
+            sx: b.sx,
+            sy: b.sy,
+            tiltDeg: b.tiltDeg,
+          };
+          b[field] = Number(e.target.value);
+          const next = {
+            ox: b.ox,
+            oy: b.oy,
+            sx: b.sx,
+            sy: b.sy,
+            tiltDeg: b.tiltDeg,
+          };
+          document.getElementById(labelId).textContent = `${b[field]}${suffix}`;
+
+          // Transform all pins (and symmetry anchor) smoothly in real time preserving manual tweaks
+          b.freePins = b.freePins.map((p) => transformPointBetweenLattices(p, prev, next));
+          if (b.symMode !== 'none') {
+            const movedCenter = transformPointBetweenLattices(
+              { x: b.symCenterX, y: b.symCenterY },
+              prev,
+              next,
+            );
+            b.symCenterX = movedCenter.x;
+            b.symCenterY = movedCenter.y;
+            if (b.symMode === 'mirror' && field === 'tiltDeg') {
+              b.symAngleDeg = b.tiltDeg;
+              document.getElementById('symAngleRange').value = b.symAngleDeg;
+              document.getElementById('symAngleVal').textContent = `${b.symAngleDeg}°`;
+            }
+          }
+          b.confirmed = false;
+          renderAll();
+        };
+      }
+      document.getElementById('modeSelect').onchange = (e) => {
+        const b = boards[activeId];
+        if (!b) return;
+        pushUndo();
+        b.mode = e.target.value;
+        if (Array.isArray(b.pins) && b.pins.length > 0) {
+          b.freePins = b.pins.map(([c, r]) => latticeToPhoto(b, c, r));
+        }
+        b.confirmed = false;
+        renderAll();
+      };
+
+      document.getElementById('uploadInput').onchange = async (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        const name = file.name.replace(/\.[^.]+$/, '');
+        const reader = new FileReader();
+        reader.onload = async () => {
+          const resp = await fetch('/api/upload-photo', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ name, dataUrl: reader.result, mode: 'hex-h' }),
+          });
+          if (resp.ok) {
+            const data = await resp.json();
+            boards[data.board.id] = data.board;
+            selectBoard(data.board.id);
+            showToast(`Foto "${data.board.name}" añadida`);
+          }
+        };
+        reader.readAsDataURL(file);
+        e.target.value = '';
+      };
+
+      (async () => {
+        const resp = await fetch('/api/boards');
+        boards = await resp.json();
+        setTool('move');
+        const firstId = Object.keys(boards)[0];
+        if (firstId) selectBoard(firstId);
+      })();
+    </script>
+  </body>
+</html>

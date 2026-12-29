@@ -186,7 +186,11 @@ describe('App — editor interactivo, selector de bases y paletas', () => {
   it('genera un enlace compartible y carga automáticamente un diseño al abrir con #p=...', async () => {
     const user = userEvent.setup();
     useEditorStore.getState().changeBoard({ kind: 'heart-small' }, 'clear');
-    useEditorStore.getState().paintPins(['7,6', '7,7'], '05');
+    const [pinA, pinB] = useEditorStore
+      .getState()
+      .board.pins.slice(0, 2)
+      .map((p) => p.id);
+    useEditorStore.getState().paintPins([pinA, pinB], '05');
 
     const { unmount } = render(<App />);
 
@@ -214,7 +218,7 @@ describe('App — editor interactivo, selector de bases y paletas', () => {
 
     render(<App />);
     expect(useEditorStore.getState().board.id).toBe('heart-small');
-    expect(useEditorStore.getState().beads).toEqual({ '7,6': '05', '7,7': '05' });
+    expect(useEditorStore.getState().beads).toEqual({ [pinA]: '05', [pinB]: '05' });
     expect(screen.getByText(/Diseño compartido cargado \(2 cuentas\)/i)).toBeInTheDocument();
   });
 
@@ -317,5 +321,22 @@ describe('App — editor interactivo, selector de bases y paletas', () => {
     await user.click(openButtons[0]);
     expect(useProjectsStore.getState().currentProjectName).toBe('Corazón arcoíris');
     expect(Object.keys(useEditorStore.getState().beads).length).toBeGreaterThan(60);
+  });
+
+  it('muestra las 8 placas reales marcadas con estrella y permite seleccionar Gato desde Mis placas', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+
+    await user.click(screen.getByRole('button', { name: /Cuadrada estándar/i }));
+    await user.click(screen.getByRole('tab', { name: /★ Mis placas/i }));
+
+    expect(screen.getAllByLabelText('Tu placa real')).toHaveLength(8);
+
+    await user.click(screen.getByRole('button', { name: /Gato/i }));
+    await user.click(screen.getByRole('button', { name: 'Aplicar base' }));
+
+    expect(useEditorStore.getState().board.id).toBe('cat');
+    expect(useEditorStore.getState().board.pins).toHaveLength(189);
+    expect(screen.getByRole('button', { name: /Tu placa real.*Gato/i })).toBeInTheDocument();
   });
 });
