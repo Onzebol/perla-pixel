@@ -1,0 +1,274 @@
+import { create } from 'zustand';
+import { createBoard, type BeadSize, type BoardConfig, type BoardSpec } from '../domain/boards';
+import { DEFAULT_COLOR_ID } from '../domain/color';
+import {
+  adaptDrawingToBoard,
+  expandPinIdsWithSymmetry,
+  floodFillPinIds,
+  getShapePinIds,
+  getSymmetryPins,
+  type BeadMap,
+  type DrawingTool,
+  type SymmetryMode,
+  type ViewMode,
+} from '../domain/drawing';
+
+const MAX_HISTORY_STEPS = 100;
+
+function beadMapsEqual(a: BeadMap, b: BeadMap): boolean {
+  const keysA = Object.keys(a);
+  const keysB = Object.keys(b);
+  if (keysA.length !== keysB.length) return false;
+  for (const key of keysA) {
+    if (a[key] !== b[key]) return false;
+  }
+  return true;
+}
+
+function applyPinChanges(
+  beads: BeadMap,
+  pinIds: readonly string[],
+  colorId: string | null,
+): BeadMap {
+  let changed = false;
+  const next: Record<string, string> = { ...beads };
+
+  for (const id of pinIds) {
+    if (colorId === null) {
+      if (id in next) {
+        delete next[id];
+        changed = true;
+      }
+    } else if (next[id] !== colorId) {
+      next[id] = colorId;
+      changed = true;
+    }
+  }
+
+  return changed ? next : beads;
+}
+
+function pushPast(past: readonly BeadMap[], snapshot: BeadMap): BeadMap[] {
+  const next = [...past, snapshot];
+  if (next.length > MAX_HISTORY_STEPS) {
+    return next.slice(next.length - MAX_HISTORY_STEPS);
+  }
+  return next;
+}
+
+export interface EditorState {
+  boardConfig: BoardConfig;
+  board: BoardSpec;
+  beadSize: BeadSize;
+  beads: BeadMap;
+  tool: DrawingTool;
+  shapeFilled: boolean;
+  symmetry: SymmetryMode;
+  viewMode: ViewMode;
+  showSymbols: boolean;
+  activeColorId: string;
+  past: BeadMap[];
+  future: BeadMap[];
+  _strokeBase: BeadMap | null;
+
+  setTool: (tool: DrawingTool) => void;
+  setShapeFilled: (filled: boolean) => void;
+  setSymmetry: (symmetry: SymmetryMode) => void;
+  setViewMode: (viewMode: ViewMode) => void;
+  setShowSymbols: (show: boolean) => void;
+  setActiveColor: (colorId: string) => void;
+  setBeadSize: (beadSize: BeadSize) => void;
+
+  beginStroke: () => void;
+  paintPins: (pinIds: readonly string[], colorId: string | null) => void;
+  endStroke: () => void;
+
+  applyFill: (startPinId: string) => void;
+  applyShape: (
+    startPinId: string,
+    endPinId: string,
+    shape: 'line' | 'rectangle' | 'circle',
+  ) => void;
+  pickColor: (pinId: string) => boolean;
+
+  undo: () => void;
+  redo: () => void;
+  clearBoard: () => void;
+  changeBoard: (config: BoardConfig, mode?: 'clear' | 'adapt') => void;
+  resetEditor: () => void;
+}
+
+const DEFAULT_BOARD_CONFIG: BoardConfig = { kind: 'square-large' };
+
+function createInitialState() {
+  const board = createBoard(DEFAULT_BOARD_CONFIG);
+  return {
+    boardConfig: board.config,
+    board,
+    beadSize: 'midi' as BeadSize,
+    beads: {} as BeadMap,
+    tool: 'pencil' as DrawingTool,
+    shapeFilled: false,
+    symmetry: 'none' as SymmetryMode,
+    viewMode: 'realistic' as ViewMode,
+    showSymbols: false,
+    activeColorId: DEFAULT_COLOR_ID,
+    past: [] as BeadMap[],
+    future: [] as BeadMap[],
+    _strokeBase: null as BeadMap | null,
+  };
+}
+
+export const useEditorStore = create<EditorState>((set, get) => ({
+  ...createInitialState(),
+
+  setTool: (tool) => set({ tool }),
+  setShapeFilled: (shapeFilled) => set({ shapeFilled }),
+  setSymmetry: (symmetry) => set({ symmetry }),
+  setViewMode: (viewMode) => set({ viewMode }),
+  setShowSymbols: (showSymbols) => set({ showSymbols }),
+  setActiveColor: (activeColorId) => set({ activeColorId }),
+  setBeadSize: (beadSize) => set({ beadSize }),
+
+  beginStroke: () => {
+    const state = get();
+    if (state._strokeBase === null) {
+      set({ _strokeBase: state.beads });
+    }
+  },
+
+  paintPins: (pinIds, colorId) => {
+    const state = get();
+    const targets = expandPinIdsWithSymmetry(state.board, pinIds, state.symmetry);
+    if (targets.length === 0) return;
+
+    const nextBeads = applyPinChanges(state.beads, targets, colorId);
+    if (nextBeads === state.beads) return;
+
+    if (state._strokeBase !== null) {
+      set({ beads: nextBeads });
+    } else {
+      set({
+        beads: nextBeads,
+        past: pushPast(state.past, state.beads),
+        future: [],
+      });
+    }
+  },
+
+  endStroke: () => {
+    const state = get();
+    if (state._strokeBase === null) return;
+    if (beadMapsEqual(state._strokeBase, state.beads)) {
+      set({ _strokeBase: null });
+      return;
+    }
+    set({
+      past: pushPast(state.past, state._strokeBase),
+      future: [],
+      _strokeBase: null,
+    });
+  },
+
+  applyFill: (startPinId) => {
+    const state = get();
+    const startPin = state.board.pinById.get(startPinId);
+    if (!startPin) return;
+
+    const seedPins = getSymmetryPins(state.board, startPin, state.symmetry);
+    let workingBeads = state.beads;
+    for (const seed of seedPins) {
+      const fillIds = floodFillPinIds(state.board, workingBeads, seed.id, state.activeColorId);
+      if (fillIds.length > 0) {
+        workingBeads = applyPinChanges(workingBeads, fillIds, state.activeColorId);
+      }
+    }
+
+    if (workingBeads === state.beads) return;
+
+    set({
+      beads: workingBeads,
+      past: pushPast(state.past, state.beads),
+      future: [],
+      _strokeBase: null,
+    });
+  },
+
+  applyShape: (startPinId, endPinId, shape) => {
+    const state = get();
+    const startPin = state.board.pinById.get(startPinId);
+    const endPin = state.board.pinById.get(endPinId);
+    if (!startPin || !endPin) return;
+
+    const rawIds = getShapePinIds(state.board, startPin, endPin, shape, state.shapeFilled);
+    const targets = expandPinIdsWithSymmetry(state.board, rawIds, state.symmetry);
+    const nextBeads = applyPinChanges(state.beads, targets, state.activeColorId);
+    if (nextBeads === state.beads) return;
+
+    set({
+      beads: nextBeads,
+      past: pushPast(state.past, state.beads),
+      future: [],
+      _strokeBase: null,
+    });
+  },
+
+  pickColor: (pinId) => {
+    const colorId = get().beads[pinId];
+    if (!colorId) return false;
+    set({ activeColorId: colorId });
+    return true;
+  },
+
+  undo: () => {
+    const state = get();
+    if (state.past.length === 0) return;
+    const previous = state.past[state.past.length - 1];
+    set({
+      beads: previous,
+      past: state.past.slice(0, -1),
+      future: [state.beads, ...state.future],
+      _strokeBase: null,
+    });
+  },
+
+  redo: () => {
+    const state = get();
+    if (state.future.length === 0) return;
+    const [next, ...rest] = state.future;
+    set({
+      beads: next,
+      past: pushPast(state.past, state.beads),
+      future: rest,
+      _strokeBase: null,
+    });
+  },
+
+  clearBoard: () => {
+    const state = get();
+    if (Object.keys(state.beads).length === 0) return;
+    set({
+      beads: {},
+      past: pushPast(state.past, state.beads),
+      future: [],
+      _strokeBase: null,
+    });
+  },
+
+  changeBoard: (config, mode = 'clear') => {
+    const state = get();
+    const nextBoard = createBoard(config);
+    const nextBeads =
+      mode === 'adapt' ? adaptDrawingToBoard(state.board, state.beads, nextBoard) : {};
+    set({
+      boardConfig: nextBoard.config,
+      board: nextBoard,
+      beads: nextBeads,
+      past: [],
+      future: [],
+      _strokeBase: null,
+    });
+  },
+
+  resetEditor: () => set(createInitialState()),
+}));

@@ -1,0 +1,316 @@
+import { hitTest, type BoardSpec, type Pin } from '../boards';
+
+export type DrawingTool =
+  'pencil' | 'eraser' | 'fill' | 'eyedropper' | 'line' | 'rectangle' | 'circle';
+
+export type SymmetryMode = 'none' | 'horizontal' | 'vertical' | 'quad';
+
+export type ViewMode = 'realistic' | 'ironed' | 'flat';
+
+export type BeadMap = Readonly<Record<string, string>>;
+
+const SYMMETRY_HIT_TOLERANCE = 0.3;
+
+export function getSymmetryPins(board: BoardSpec, pin: Pin, symmetry: SymmetryMode): Pin[] {
+  if (symmetry === 'none') {
+    return [pin];
+  }
+
+  const { centerX, centerY } = board.bounds;
+  const mirroredX = 2 * centerX - pin.x;
+  const mirroredY = 2 * centerY - pin.y;
+
+  const candidates: Array<[number, number]> = [[pin.x, pin.y]];
+  if (symmetry === 'horizontal' || symmetry === 'quad') {
+    candidates.push([mirroredX, pin.y]);
+  }
+  if (symmetry === 'vertical' || symmetry === 'quad') {
+    candidates.push([pin.x, mirroredY]);
+  }
+  if (symmetry === 'quad') {
+    candidates.push([mirroredX, mirroredY]);
+  }
+
+  const seen = new Set<string>([pin.id]);
+  const result: Pin[] = [pin];
+
+  for (let i = 1; i < candidates.length; i++) {
+    const [cx, cy] = candidates[i];
+    const match = hitTest(board, cx, cy, SYMMETRY_HIT_TOLERANCE);
+    if (match && !seen.has(match.id)) {
+      seen.add(match.id);
+      result.push(match);
+    }
+  }
+
+  return result;
+}
+
+export function expandPinIdsWithSymmetry(
+  board: BoardSpec,
+  pinIds: readonly string[],
+  symmetry: SymmetryMode,
+): string[] {
+  if (symmetry === 'none') {
+    return Array.from(new Set(pinIds)).filter((id) => board.pinById.has(id));
+  }
+
+  const expanded = new Set<string>();
+  for (const id of pinIds) {
+    const pin = board.pinById.get(id);
+    if (!pin) continue;
+    for (const symPin of getSymmetryPins(board, pin, symmetry)) {
+      expanded.add(symPin.id);
+    }
+  }
+  return Array.from(expanded);
+}
+
+/**
+ * Interpola el segmento entre dos pivotes para evitar huecos al mover rápido
+ * el ratón o el dedo. Funciona en cualquier geometría de placa.
+ */
+export function getInterpolatedPinIds(board: BoardSpec, fromPin: Pin, toPin: Pin): string[] {
+  if (fromPin.id === toPin.id) {
+    return [fromPin.id];
+  }
+
+  const dx = toPin.x - fromPin.x;
+  const dy = toPin.y - fromPin.y;
+  const dist = Math.hypot(dx, dy);
+  const steps = Math.max(1, Math.ceil(dist / 0.3));
+
+  const seen = new Set<string>([fromPin.id]);
+  const ids: string[] = [fromPin.id];
+
+  for (let i = 1; i <= steps; i++) {
+    const t = i / steps;
+    const x = fromPin.x + dx * t;
+    const y = fromPin.y + dy * t;
+    const hit = hitTest(board, x, y, 0.52);
+    if (hit && !seen.has(hit.id)) {
+      seen.add(hit.id);
+      ids.push(hit.id);
+    }
+  }
+
+  if (!seen.has(toPin.id)) {
+    ids.push(toPin.id);
+  }
+
+  return ids;
+}
+
+/**
+ * Calcula los pivotes de una línea recta. Usa Bresenham en rejillas cuadradas
+ * y muestreo geométrico fino en rejillas hexagonales/circulares.
+ */
+export function getLinePinIds(board: BoardSpec, startPin: Pin, endPin: Pin): string[] {
+  if (
+    startPin.col !== undefined &&
+    startPin.row !== undefined &&
+    endPin.col !== undefined &&
+    endPin.row !== undefined
+  ) {
+    const ids: string[] = [];
+    let c0 = startPin.col;
+    let r0 = startPin.row;
+    const c1 = endPin.col;
+    const r1 = endPin.row;
+
+    const dc = Math.abs(c1 - c0);
+    const dr = Math.abs(r1 - r0);
+    const sc = c0 < c1 ? 1 : -1;
+    const sr = r0 < r1 ? 1 : -1;
+    let err = dc - dr;
+
+    while (true) {
+      const id = `${c0},${r0}`;
+      if (board.pinById.has(id)) {
+        ids.push(id);
+      }
+      if (c0 === c1 && r0 === r1) break;
+      const e2 = 2 * err;
+      if (e2 > -dr) {
+        err -= dr;
+        c0 += sc;
+      }
+      if (e2 < dc) {
+        err += dc;
+        r0 += sr;
+      }
+    }
+
+    return ids;
+  }
+
+  return getInterpolatedPinIds(board, startPin, endPin);
+}
+
+/**
+ * Calcula los pivotes de un rectángulo delimitado por dos pivotes opuestos.
+ */
+export function getRectanglePinIds(
+  board: BoardSpec,
+  startPin: Pin,
+  endPin: Pin,
+  filled = false,
+): string[] {
+  const minX = Math.min(startPin.x, endPin.x);
+  const maxX = Math.max(startPin.x, endPin.x);
+  const minY = Math.min(startPin.y, endPin.y);
+  const maxY = Math.max(startPin.y, endPin.y);
+
+  const edgeTol = 0.48;
+  const ids: string[] = [];
+
+  for (const pin of board.pins) {
+    if (
+      pin.x < minX - edgeTol ||
+      pin.x > maxX + edgeTol ||
+      pin.y < minY - edgeTol ||
+      pin.y > maxY + edgeTol
+    ) {
+      continue;
+    }
+
+    if (filled) {
+      ids.push(pin.id);
+    } else {
+      const onVerticalEdge = Math.abs(pin.x - minX) <= edgeTol || Math.abs(pin.x - maxX) <= edgeTol;
+      const onHorizontalEdge =
+        Math.abs(pin.y - minY) <= edgeTol || Math.abs(pin.y - maxY) <= edgeTol;
+      if (onVerticalEdge || onHorizontalEdge) {
+        ids.push(pin.id);
+      }
+    }
+  }
+
+  return ids;
+}
+
+/**
+ * Calcula los pivotes de un círculo con centro en `startPin` y radio hasta `endPin`.
+ */
+export function getCirclePinIds(
+  board: BoardSpec,
+  startPin: Pin,
+  endPin: Pin,
+  filled = false,
+): string[] {
+  const radius = Math.hypot(endPin.x - startPin.x, endPin.y - startPin.y);
+  if (radius < 0.5) {
+    return [startPin.id];
+  }
+
+  const ids: string[] = [];
+  for (const pin of board.pins) {
+    const dist = Math.hypot(pin.x - startPin.x, pin.y - startPin.y);
+    if (filled) {
+      if (dist <= radius + 0.35) {
+        ids.push(pin.id);
+      }
+    } else {
+      if (Math.abs(dist - radius) <= 0.5) {
+        ids.push(pin.id);
+      }
+    }
+  }
+
+  return ids;
+}
+
+export function getShapePinIds(
+  board: BoardSpec,
+  startPin: Pin,
+  endPin: Pin,
+  shape: 'line' | 'rectangle' | 'circle',
+  filled = false,
+): string[] {
+  switch (shape) {
+    case 'line':
+      return getLinePinIds(board, startPin, endPin);
+    case 'rectangle':
+      return getRectanglePinIds(board, startPin, endPin, filled);
+    case 'circle':
+      return getCirclePinIds(board, startPin, endPin, filled);
+  }
+}
+
+/**
+ * Relleno por inundación (flood fill) basado en el grafo `neighbors` de la base.
+ * Funciona de forma uniforme en placas cuadradas, hexagonales, circulares y siluetas.
+ */
+export function floodFillPinIds(
+  board: BoardSpec,
+  beads: BeadMap,
+  startPinId: string,
+  targetColorId: string | null,
+): string[] {
+  if (!board.pinById.has(startPinId)) {
+    return [];
+  }
+
+  const sourceColor = beads[startPinId] ?? null;
+  if (sourceColor === targetColorId) {
+    return [];
+  }
+
+  const visited = new Set<string>([startPinId]);
+  const result: string[] = [];
+  const queue: string[] = [startPinId];
+  let head = 0;
+
+  while (head < queue.length) {
+    const currentId = queue[head++];
+    result.push(currentId);
+    const pin = board.pinById.get(currentId);
+    if (!pin) continue;
+
+    for (const neighborId of pin.neighbors) {
+      if (visited.has(neighborId)) continue;
+      const neighborColor = beads[neighborId] ?? null;
+      if (neighborColor === sourceColor) {
+        visited.add(neighborId);
+        queue.push(neighborId);
+      }
+    }
+  }
+
+  return result;
+}
+
+/**
+ * Adapta y centra un dibujo existente al cambiar a una base nueva,
+ * proyectando cada cuenta según su posición relativa al centro de la placa.
+ */
+export function adaptDrawingToBoard(
+  oldBoard: BoardSpec,
+  oldBeads: BeadMap,
+  newBoard: BoardSpec,
+): Record<string, string> {
+  const adapted: Record<string, string> = {};
+  const bothRectangular =
+    oldBoard.cols !== undefined &&
+    oldBoard.rows !== undefined &&
+    newBoard.cols !== undefined &&
+    newBoard.rows !== undefined;
+
+  const dx = bothRectangular
+    ? Math.round(newBoard.bounds.centerX - oldBoard.bounds.centerX)
+    : newBoard.bounds.centerX - oldBoard.bounds.centerX;
+  const dy = bothRectangular
+    ? Math.round(newBoard.bounds.centerY - oldBoard.bounds.centerY)
+    : newBoard.bounds.centerY - oldBoard.bounds.centerY;
+
+  for (const [pinId, colorId] of Object.entries(oldBeads)) {
+    const oldPin = oldBoard.pinById.get(pinId);
+    if (!oldPin) continue;
+    const target = hitTest(newBoard, oldPin.x + dx, oldPin.y + dy, 0.55);
+    if (target && !(target.id in adapted)) {
+      adapted[target.id] = colorId;
+    }
+  }
+
+  return adapted;
+}

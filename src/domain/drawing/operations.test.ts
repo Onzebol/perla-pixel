@@ -1,0 +1,133 @@
+import { describe, expect, it } from 'vitest';
+import { createBoard } from '../boards';
+import {
+  adaptDrawingToBoard,
+  floodFillPinIds,
+  getCirclePinIds,
+  getInterpolatedPinIds,
+  getLinePinIds,
+  getRectanglePinIds,
+  getSymmetryPins,
+  type BeadMap,
+} from './operations';
+
+describe('domain/drawing — operaciones puras de dibujo', () => {
+  it('calcula pivotes simétricos en horizontal, vertical y 4 cuadrantes', () => {
+    const board = createBoard({ kind: 'square-small' }); // 14x14 -> cols 0..13, center 6.5
+    const pin = board.pinById.get('1,2')!;
+
+    expect(getSymmetryPins(board, pin, 'none').map((p) => p.id)).toEqual(['1,2']);
+    expect(getSymmetryPins(board, pin, 'horizontal').map((p) => p.id)).toEqual(['1,2', '12,2']);
+    expect(getSymmetryPins(board, pin, 'vertical').map((p) => p.id)).toEqual(['1,2', '1,11']);
+    expect(getSymmetryPins(board, pin, 'quad').map((p) => p.id)).toEqual([
+      '1,2',
+      '12,2',
+      '1,11',
+      '12,11',
+    ]);
+  });
+
+  it('calcula simetría correctamente en placas hexagonales y circulares', () => {
+    const hex = createBoard({ kind: 'hex-small' });
+    const hexPin = hex.pinById.get('3,-2')!; // x = 2, y = -sqrt(3)
+    const hexQuad = getSymmetryPins(hex, hexPin, 'quad');
+    expect(hexQuad).toHaveLength(4);
+
+    const circle = createBoard({ kind: 'circle-small' });
+    const ringPin = circle.pinById.get('2,1')!; // ring 2, 12 pins -> 30°
+    const circleQuad = getSymmetryPins(circle, ringPin, 'quad');
+    expect(circleQuad).toHaveLength(4);
+  });
+
+  it('interpola trazos rápidos sin dejar huecos entre pivotes lejanos', () => {
+    const board = createBoard({ kind: 'square-small' });
+    const from = board.pinById.get('0,0')!;
+    const to = board.pinById.get('6,0')!;
+    const ids = getInterpolatedPinIds(board, from, to);
+    expect(ids).toEqual(['0,0', '1,0', '2,0', '3,0', '4,0', '5,0', '6,0']);
+  });
+
+  it('genera líneas, rectángulos y círculos (contorno y relleno)', () => {
+    const board = createBoard({ kind: 'square-small' });
+
+    const line = getLinePinIds(board, board.pinById.get('1,1')!, board.pinById.get('4,4')!);
+    expect(line).toEqual(['1,1', '2,2', '3,3', '4,4']);
+
+    const rectOutline = getRectanglePinIds(
+      board,
+      board.pinById.get('2,2')!,
+      board.pinById.get('4,4')!,
+      false,
+    );
+    expect(rectOutline).toHaveLength(8);
+    expect(rectOutline).not.toContain('3,3');
+
+    const rectFilled = getRectanglePinIds(
+      board,
+      board.pinById.get('2,2')!,
+      board.pinById.get('4,4')!,
+      true,
+    );
+    expect(rectFilled).toHaveLength(9);
+    expect(rectFilled).toContain('3,3');
+
+    const circleOutline = getCirclePinIds(
+      board,
+      board.pinById.get('7,7')!,
+      board.pinById.get('10,7')!,
+      false,
+    );
+    expect(circleOutline).toContain('10,7');
+    expect(circleOutline).toContain('4,7');
+    expect(circleOutline).not.toContain('7,7');
+
+    const circleFilled = getCirclePinIds(
+      board,
+      board.pinById.get('7,7')!,
+      board.pinById.get('9,7')!,
+      true,
+    );
+    expect(circleFilled).toContain('7,7');
+    expect(circleFilled).toContain('9,7');
+  });
+
+  it('respeta fronteras en flood fill en placas cuadrada, hexagonal y circular', () => {
+    // 1. Cuadrada: caja cerrada de 3x3 con hueco en el centro (3,3)
+    const square = createBoard({ kind: 'square-small' });
+    const boxIds = getRectanglePinIds(
+      square,
+      square.pinById.get('2,2')!,
+      square.pinById.get('4,4')!,
+      false,
+    );
+    const squareBeads: Record<string, string> = {};
+    for (const id of boxIds) squareBeads[id] = '18';
+
+    expect(floodFillPinIds(square, squareBeads, '3,3', '05')).toEqual(['3,3']);
+    // Rellenar el borde negro cambia exactamente los 8 pivotes del contorno
+    expect(floodFillPinIds(square, squareBeads, '2,2', '05').sort()).toEqual([...boxIds].sort());
+
+    // 2. Hexagonal: rodear el centro (0,0) con sus 6 vecinos
+    const hex = createBoard({ kind: 'hex-small' });
+    const center = hex.pinById.get('0,0')!;
+    const hexBeads: Record<string, string> = {};
+    for (const nId of center.neighbors) hexBeads[nId] = '18';
+    expect(floodFillPinIds(hex, hexBeads, '0,0', '03')).toEqual(['0,0']);
+
+    // 3. Circular: rodear el centro con todo el anillo 1 (6 pivotes)
+    const circle = createBoard({ kind: 'circle-small' });
+    const circleBeads: Record<string, string> = {};
+    for (let i = 0; i < 6; i++) circleBeads[`1,${i}`] = '18';
+    expect(floodFillPinIds(circle, circleBeads, '0,0', '08')).toEqual(['0,0']);
+
+    // No-op si el color destino coincide con el color origen
+    expect(floodFillPinIds(circle, circleBeads as BeadMap, '1,0', '18')).toEqual([]);
+  });
+
+  it('adapta y centra un dibujo al cambiar de una base pequeña a una grande', () => {
+    const small = createBoard({ kind: 'square-small' }); // 14x14 center (6.5, 6.5)
+    const large = createBoard({ kind: 'square-large' }); // 29x29 center (14, 14) -> delta (+8, +8)
+    const adapted = adaptDrawingToBoard(small, { '6,6': '05', '7,7': '08' }, large);
+    expect(adapted).toEqual({ '14,14': '05', '15,15': '08' });
+  });
+});
