@@ -169,8 +169,10 @@ describe('App — editor interactivo, selector de bases y paletas', () => {
     await user.click(screen.getByRole('button', { name: /Enderezar imagen a 0 grados/i }));
     expect(useTracingStore.getState().image?.rotationDeg).toBe(0);
 
-    await user.click(screen.getByRole('button', { name: /Acercar imagen de fondo/i }));
-    expect(useTracingStore.getState().image?.scale).toBeGreaterThan(1);
+    await user.click(screen.getByRole('button', { name: /Acercar fondo 1 por ciento/i }));
+    expect(useTracingStore.getState().image?.scale).toBeCloseTo(1.01, 4);
+    await user.click(screen.getByRole('button', { name: /Alejar fondo 1 por ciento/i }));
+    expect(useTracingStore.getState().image?.scale).toBeCloseTo(1, 4);
 
     await user.click(screen.getByRole('button', { name: /Fijar y dibujar/i }));
     expect(useTracingStore.getState().isAdjusting).toBe(false);

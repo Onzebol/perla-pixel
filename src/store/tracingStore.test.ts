@@ -124,6 +124,12 @@ describe('store/tracingStore — modo calco con imagen de fondo', () => {
     // Otro giro de +100° cruza 180° y envuelve a -170°
     useTracingStore.getState().rotateImage(100);
     expect(useTracingStore.getState().image!.rotationDeg).toBe(-170);
+
+    // setScale anclado en (10, 14) conserva el punto bajo el ancla al escalar al doble
+    useTracingStore.getState().setScale(2, 10, 14);
+    expect(useTracingStore.getState().image!.scale).toBe(2);
+    expect(useTracingStore.getState().image!.centerX).toBeCloseTo(10, 5);
+    expect(useTracingStore.getState().image!.centerY).toBeCloseTo(22, 5);
   });
 
   it('limpia imagen y desactiva ajuste al llamar a clearImage', () => {

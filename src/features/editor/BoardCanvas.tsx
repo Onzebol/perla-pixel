@@ -327,11 +327,14 @@ export function BoardCanvas({ onOpenTracingModal }: BoardCanvasProps) {
       const rect = canvas.getBoundingClientRect();
       const sx = e.clientX - rect.left;
       const sy = e.clientY - rect.top;
-      const factor = e.deltaY < 0 ? 1.14 : 1 / 1.14;
       if (useTracingStore.getState().isAdjusting) {
+        const clampedDelta = Math.max(-120, Math.min(120, e.deltaY));
+        const sensitivity = e.shiftKey ? 0.00015 : 0.0004;
+        const tracingFactor = Math.exp(-clampedDelta * sensitivity);
         const world = screenToWorld(cameraRef.current, sx, sy);
-        useTracingStore.getState().zoomImage(factor, world.x, world.y);
+        useTracingStore.getState().zoomImage(tracingFactor, world.x, world.y);
       } else {
+        const factor = e.deltaY < 0 ? 1.14 : 1 / 1.14;
         setCamera((prev) => zoomCameraAtPoint(prev, sx, sy, factor));
       }
     };

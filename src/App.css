@@ -1752,7 +1752,7 @@
   top: 0.7rem;
   left: 50%;
   transform: translateX(-50%);
-  width: min(720px, calc(100% - 1.2rem));
+  width: min(760px, calc(100% - 1.2rem));
   display: flex;
   flex-direction: column;
   gap: 0.5rem;
@@ -1793,7 +1793,7 @@
 
 .tracing-adjust-sliders {
   display: grid;
-  grid-template-columns: 1fr 1.35fr 0.9fr;
+  grid-template-columns: 1.3fr 1.35fr 0.75fr;
   gap: 0.65rem;
   align-items: end;
 }
@@ -2377,12 +2377,13 @@
   }
 
   .tracing-adjust-sliders {
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: 1fr;
+    gap: 0.45rem;
   }
 
   .tracing-rotation-field {
-    grid-column: 1 / -1;
-    order: 3;
+    grid-column: auto;
+    order: 0;
   }
 
   .tracing-inline-slider {
