@@ -13,6 +13,7 @@ export const BEAD_SIZE_LABELS: Record<BeadSize, { name: string; detail: string }
 };
 
 export const STANDARD_PLATE_SIZE = 29;
+export const MEDIUM_SQUARE_SIZE = 20;
 export const SMALL_SQUARE_SIZE = 14;
 export const MIN_CUSTOM_DIMENSION = 5;
 export const MAX_CUSTOM_DIMENSION = 150;
@@ -23,6 +24,7 @@ export type BoardGeometry = 'square' | 'hex' | 'circle' | 'shaped';
 
 export type BoardConfig =
   | { kind: 'square-small' }
+  | { kind: 'square-medium' }
   | { kind: 'square-large' }
   | { kind: 'square-multi'; platesX: number; platesY: number }
   | { kind: 'square-custom'; width: number; height: number }
@@ -34,7 +36,10 @@ export type BoardConfig =
   | { kind: 'heart-small' }
   | { kind: 'heart-large' }
   | { kind: 'star-small' }
-  | { kind: 'star-large' };
+  | { kind: 'star-large' }
+  | { kind: 'flower' }
+  | { kind: 'bunny' }
+  | { kind: 'pony' };
 
 export interface Pin {
   readonly id: string;

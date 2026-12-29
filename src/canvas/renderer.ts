@@ -97,6 +97,47 @@ function traceRoundedPolygonPath(
   ctx.closePath();
 }
 
+function drawOrganicShapedBackdrop(
+  ctx: CanvasRenderingContext2D,
+  board: BoardSpec,
+  camera: Camera,
+) {
+  const padRadiusPx = 0.78 * camera.scale;
+  const drawnEdges = new Set<string>();
+
+  ctx.beginPath();
+  for (const pin of board.pins) {
+    const a = worldToScreen(camera, pin.x, pin.y);
+    // Zero-length segment draws a rounded disk cap around isolated/tip pins
+    ctx.moveTo(a.x, a.y);
+    ctx.lineTo(a.x + 0.01, a.y);
+
+    for (const neighborId of pin.neighbors) {
+      const edgeKey = pin.id < neighborId ? `${pin.id}|${neighborId}` : `${neighborId}|${pin.id}`;
+      if (drawnEdges.has(edgeKey)) continue;
+      drawnEdges.add(edgeKey);
+      const neighbor = board.pinById.get(neighborId);
+      if (!neighbor) continue;
+      const b = worldToScreen(camera, neighbor.x, neighbor.y);
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+    }
+  }
+
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  // Pass 1: outer rim + soft drop shadow
+  ctx.strokeStyle = BOARD_BASE_STROKE;
+  ctx.lineWidth = padRadiusPx * 2 + 3;
+  ctx.stroke();
+
+  // Pass 2: seamless white plastic base interior covering inner seams
+  ctx.shadowColor = 'transparent';
+  ctx.strokeStyle = BOARD_BASE_FILL;
+  ctx.lineWidth = padRadiusPx * 2;
+  ctx.stroke();
+}
+
 function drawBoardBackdrop(ctx: CanvasRenderingContext2D, board: BoardSpec, camera: Camera) {
   const { bounds } = board;
   const pad = 0.68;
@@ -123,6 +164,8 @@ function drawBoardBackdrop(ctx: CanvasRenderingContext2D, board: BoardSpec, came
     ctx.fill();
     ctx.shadowColor = 'transparent';
     ctx.stroke();
+  } else if (board.geometry === 'shaped') {
+    drawOrganicShapedBackdrop(ctx, board, camera);
   } else if (board.geometry === 'circle') {
     const center = worldToScreen(camera, bounds.centerX, bounds.centerY);
     const radius = (bounds.width / 2 + 0.35) * camera.scale;

@@ -11,24 +11,24 @@ Aplicación web 100 % cliente (**PWA instalable**) para diseñar patrones de **a
 
 ## Funcionalidades actuales
 
-- **13 tipos de bases reales y tamaños Midi / Mini / Maxi:**
-  - Cuadrada pequeña (`14×14`), estándar (`29×29`), multi-placa encajable (hasta `6×6` con guías cada 29 pivotes) y personalizada (`5` a `150` por lado).
+- **17 tipos de bases reales y tamaños Midi / Mini / Maxi:**
+  - Cuadrada pequeña (`14×14`), **mediana (`20×20`)**, estándar (`29×29`), multi-placa encajable (hasta `6×6` con guías cada 29 pivotes) y personalizada (`5` a `150` por lado).
   - Hexagonal pequeña (`169`), mediana (`469`) y grande (`721`).
   - Circular concéntrica pequeña (`169`) y grande (`631`).
-  - Siluetas con su contorno real: Corazón pequeño y grande, Estrella pequeña y grande.
+  - Siluetas con su contorno real: Corazón pequeño y grande, Estrella pequeña y grande, **Flor (7 pétalos)**, **Conejo** y **Poni / Caballo**.
   - Cálculo de medidas físicas en centímetros según tamaño de cuenta (**Midi 5 mm**, **Mini 2,5 mm**, **Maxi 10 mm**).
 - **Editor táctil y de escritorio sobre HTML5 Canvas:**
-  - Vistas **Realista** (abalorio con brillo y hueco), **Planchado** y **Plano**, más códigos/símbolos para accesibilidad.
-  - Herramientas: **Lápiz**, **Mover lienzo**, **Desplazar/centrar diseño completo**, **Borrador**, **Bote de relleno**, **Cuentagotas**, **Línea**, **Rectángulo**, **Círculo**, **Simetría** (horizontal, vertical y 4 cuadrantes) e historial **Deshacer/Rehacer**.
-  - Zoom fluido con rueda o pellizco con 2 dedos y **Screen Wake Lock** para que la pantalla del móvil/tablet no se apague mientras montas cuentas.
-- **Paletas reales, inventario en casa y Modo montaje:**
-  - Catálogos calibrados **Hama Midi (60 colores)**, **IKEA Pyssla (18)** y **Perler (36)**, además de paletas personalizadas y re-mapeo perceptual **CIELAB / CIEDE2000** al cambiar de marca.
-  - Filtro de colores disponibles en casa (incluye preset de maletín de 19 colores) y **contador interactivo** con **Modo montaje** para resaltar un color en el lienzo.
-- **Modo calco (imagen de fondo ajustable):**
-  - Carga imagen desde archivo local, **pegando del portapapeles (`Ctrl+V` o botón)** o mediante URL.
-  - Arrastrar para posicionar, **zoom fino (10 % – 2000 %, pasos ±1 % / ±5 %, rueda suave y pellizco)**, **rotación fina (−180° a +180°, ±1°, ±90°, 0° y gesto con 2 dedos)**, opacidad, volteo horizontal y reajuste en cualquier momento sin perder cuentas.
-- **Guardado, compartición sin servidor e impresión 1:1:**
-  - Autoguardado automático (IndexedDB + copia síncrona en `localStorage`), galería local y archivos `.perlapixel`.
+  - Vistas **Realista** (abalorio con brillo y hueco), **Planchado** y **Plano**, códigos/símbolos y **Guías 5×5 con coordenadas** en los bordes.
+  - Herramientas: **Lápiz**, **Mover lienzo**, **Desplazar/centrar/voltear/rotar 90° el diseño completo**, **Texto pixelado (`Aa`)**, **Borrador**, **Bote de relleno**, **Cuentagotas inteligente**, **Línea**, **Rectángulo**, **Círculo**, **Simetría** (horizontal, vertical y 4 cuadrantes) e historial **Deshacer/Rehacer**.
+  - **Detector de cuentas sueltas / piezas desconectadas** antes de planchar, zoom fluido con rueda o pellizco con 2 dedos y **Screen Wake Lock** para que la pantalla del móvil/tablet no se apague mientras montas cuentas.
+- **Paletas reales, inventario en casa, sustitución de color y Modo montaje guiado:**
+  - Catálogos calibrados **Hama Midi (60 colores)**, **IKEA Pyssla (18)** y **Perler (36)**, paletas personalizadas y re-mapeo perceptual **CIELAB / CIEDE2000** al cambiar de marca.
+  - Filtro de colores disponibles en casa (incluye preset de maletín de 19 colores), **sustitución de un color completo en 1 clic**, contador interactivo y **Modo montaje guiado paso a paso** con checklist de colores, barra de progreso y botón _Hecho y siguiente_.
+- **Modo calco inteligente (imagen de fondo ajustable y persistente):**
+  - Carga imagen desde archivo local, **pegando del portapapeles (`Ctrl+V` o botón)** o mediante URL, con **guardado local automático** para continuar otro día.
+  - Arrastrar para posicionar, **zoom fino (10 % – 2000 %, pasos ±1 % / ±5 %, rueda suave y pellizco)**, **rotación fina (−180° a +180°, ±1°, ±90°, 0° y gesto con 2 dedos)**, opacidad, volteo horizontal, atajo rápido **`T`** para mostrar/ocultar el calco y **cuentagotas inteligente CIELAB** sobre la imagen de fondo.
+- **Plantillas de ejemplo, guardado, compartición sin servidor e impresión 1:1:**
+  - **8 plantillas de ejemplo** listas para abrir o modificar desde _Proyectos_, autoguardado automático (IndexedDB + copia síncrona en `localStorage`), galería local y archivos `.perlapixel`.
   - **Enlaces compartibles autocontenidos** (`#p=1.<base64url>` con compresión RLE, sin base de datos) y tarjeta con vista previa lista para **WhatsApp** (abre la PWA si está instalada).
   - Exportación a **PNG de alta resolución** con leyenda y **plantilla imprimible A4 a escala física real 1:1 en milímetros** con regla de calibración de 5 cm y división multi-hoja.
 

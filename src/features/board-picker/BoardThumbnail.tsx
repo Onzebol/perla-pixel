@@ -7,6 +7,7 @@ interface BoardThumbnailProps {
 export function BoardThumbnail({ kind }: BoardThumbnailProps) {
   switch (kind) {
     case 'square-small':
+    case 'square-medium':
     case 'square-large':
     case 'square-custom':
       return (
@@ -149,6 +150,56 @@ export function BoardThumbnail({ kind }: BoardThumbnailProps) {
             strokeLinejoin="round"
           />
           <circle cx="24" cy="24" r="2.2" fill="#CA8A04" opacity="0.65" />
+        </svg>
+      );
+
+    case 'flower':
+      return (
+        <svg viewBox="0 0 48 48" className="board-thumb" aria-hidden="true">
+          {[0, 1, 2, 3, 4, 5, 6].map((i) => {
+            const angle = -Math.PI / 2 + (2 * Math.PI * i) / 7;
+            return (
+              <circle
+                key={i}
+                cx={24 + Math.cos(angle) * 11.5}
+                cy={24 + Math.sin(angle) * 11.5}
+                r="6.2"
+                fill="#FDF2F8"
+                stroke="#DB2777"
+                strokeWidth="1.8"
+              />
+            );
+          })}
+          <circle cx="24" cy="24" r="8.5" fill="#FDF2F8" />
+          <circle cx="24" cy="24" r="3" fill="#DB2777" opacity="0.65" />
+        </svg>
+      );
+
+    case 'bunny':
+      return (
+        <svg viewBox="0 0 48 48" className="board-thumb" aria-hidden="true">
+          <path
+            d="M22 7c2.2 0 3.2 4 2.2 8.2 3-1.6 6.4-2.2 7.2-.4.8 1.8-1.4 5-5.2 6.8 5.2 2.4 8.5 7.4 8.5 12.2 2.2.2 3.6 1.6 3.6 3.2 0 2-1.8 3.2-4.2 3h-1.8l1.2 3.2H15.5c-1.4 0-1.6-2.8 1.2-3.4l2.8-.6c-.8-1.8-.4-4.2.8-5.6-3.2 0-5.2-1.2-5.2-2.6 0-1.4 1.8-2.2 3.4-2.2-2.4-.8-3.8-2-3.4-3.4.4-1.4 2.6-2 4.8-1.6-2.8-2-5.2-4.8-5.2-6.6 0-1.6 2-2.8 4.4-4C20 10.6 20 7 22 7Z"
+            fill="#F0FDFA"
+            stroke="#0F766E"
+            strokeWidth="1.8"
+            strokeLinejoin="round"
+          />
+          <circle cx="23" cy="22" r="1.7" fill="#0F766E" opacity="0.7" />
+        </svg>
+      );
+
+    case 'pony':
+      return (
+        <svg viewBox="0 0 48 48" className="board-thumb" aria-hidden="true">
+          <path
+            d="M32 7c2.2 1.6 4 4.2 4.4 6.6l4.6 3c1 .7.6 3-1 4.4-1.2 1-3.2.8-4.8-.2-.6 3.4-.6 6.6.2 9.4l4.6 10.4c.5 1.1-.8 2.4-2.4 2.2l-4.2-6.8-3.4 2.2c-2 .8-4.2-.8-3.6-3.4l1.2-3.8c-3.4-.4-7-.2-9.6.8l5.6 8.2c.8 1.2-.6 2.8-2.2 2.4l-7.2-8.2-3.4 7.8c-.6 1.4-2.6 1.4-3.4.2-.6-.9.2-2.6 1.6-4.2l2.6-6.2c-1.8-1.4-2.8-4.2-2.4-7.4-1.8 3.2-3.8 4.4-5.4 3.4-1.4-.9-.8-3.8.8-6.8 1.8-3.6 5.2-6.4 9.6-6.2 3.8-.6 7.4-.2 9.6.6 1.8-4.2 4.6-8.4 8.2-8.4Z"
+            fill="#FFF7ED"
+            stroke="#EA580C"
+            strokeWidth="1.8"
+            strokeLinejoin="round"
+          />
+          <circle cx="34" cy="15.5" r="1.6" fill="#EA580C" opacity="0.7" />
         </svg>
       );
   }

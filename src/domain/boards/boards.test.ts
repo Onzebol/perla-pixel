@@ -264,6 +264,27 @@ describe('domain/boards — generadores de bases', () => {
     expect(maxiDims.widthCm).toBeCloseTo(29, 5);
   });
 
+  it('genera las placas reales adicionales (cuadrada 20×20, flor de 7 pétalos, conejo y poni) conexas y válidas', () => {
+    const sqMed = createBoard({ kind: 'square-medium' });
+    expect(sqMed.pins).toHaveLength(400);
+    expect(sqMed.cols).toBe(20);
+    expect(sqMed.rows).toBe(20);
+    assertGraphConsistency(sqMed);
+
+    const flower = createBoard({ kind: 'flower' });
+    expect(flower.pins).toHaveLength(85); // 1 + 7 + 14 + 21 + 7*(3+2+1)
+    expect(flower.pinById.get('0,0')?.neighbors).toHaveLength(7);
+    assertGraphConsistency(flower);
+
+    const bunny = createBoard({ kind: 'bunny' });
+    expect(bunny.pins.length).toBeGreaterThanOrEqual(140);
+    assertGraphConsistency(bunny);
+
+    const pony = createBoard({ kind: 'pony' });
+    expect(pony.pins.length).toBeGreaterThanOrEqual(180);
+    assertGraphConsistency(pony);
+  });
+
   it('calcula contornos con forma real de corazón y estrella que contienen todos los pivotes con margen uniforme', () => {
     expect(getShapedBoardOutline(createBoard({ kind: 'square-large' }))).toBeNull();
     expect(getShapedBoardOutline(createBoard({ kind: 'hex-small' }))).toBeNull();

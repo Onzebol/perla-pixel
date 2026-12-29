@@ -218,8 +218,7 @@ function BoardPickerDialog({ onClose }: { readonly onClose: () => void }) {
                       setDraftConfig({ kind: 'circle-large' });
                     } else if (
                       tab.id === 'shaped' &&
-                      !draftConfig.kind.startsWith('heart') &&
-                      !draftConfig.kind.startsWith('star')
+                      getCategoryForConfig(draftConfig) !== 'shaped'
                     ) {
                       setDraftConfig({ kind: 'heart-small' });
                     }
@@ -241,6 +240,16 @@ function BoardPickerDialog({ onClose }: { readonly onClose: () => void }) {
                     <BoardThumbnail kind="square-small" />
                     <span className="board-option-name">Cuadrada pequeña</span>
                     <span className="board-option-meta">14 × 14 · 196 pivotes</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    className={`board-option-card ${draftConfig.kind === 'square-medium' ? 'is-selected' : ''}`}
+                    onClick={() => setDraftConfig({ kind: 'square-medium' })}
+                  >
+                    <BoardThumbnail kind="square-medium" />
+                    <span className="board-option-name">Cuadrada mediana</span>
+                    <span className="board-option-meta">20 × 20 · 400 pivotes</span>
                   </button>
 
                   <button
@@ -383,6 +392,36 @@ function BoardPickerDialog({ onClose }: { readonly onClose: () => void }) {
                     <BoardThumbnail kind="star-large" />
                     <span className="board-option-name">Estrella grande</span>
                     <span className="board-option-meta">253 pivotes</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    className={`board-option-card ${draftConfig.kind === 'flower' ? 'is-selected' : ''}`}
+                    onClick={() => setDraftConfig({ kind: 'flower' })}
+                  >
+                    <BoardThumbnail kind="flower" />
+                    <span className="board-option-name">Flor (7 pétalos)</span>
+                    <span className="board-option-meta">85 pivotes</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    className={`board-option-card ${draftConfig.kind === 'bunny' ? 'is-selected' : ''}`}
+                    onClick={() => setDraftConfig({ kind: 'bunny' })}
+                  >
+                    <BoardThumbnail kind="bunny" />
+                    <span className="board-option-name">Conejo</span>
+                    <span className="board-option-meta">160 pivotes</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    className={`board-option-card ${draftConfig.kind === 'pony' ? 'is-selected' : ''}`}
+                    onClick={() => setDraftConfig({ kind: 'pony' })}
+                  >
+                    <BoardThumbnail kind="pony" />
+                    <span className="board-option-name">Poni / Caballo</span>
+                    <span className="board-option-meta">225 pivotes</span>
                   </button>
                 </>
               )}

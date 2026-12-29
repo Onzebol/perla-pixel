@@ -43,6 +43,8 @@ function encodeBoardTag(config: BoardConfig): CompactBoardTag {
   switch (config.kind) {
     case 'square-small':
       return 0;
+    case 'square-medium':
+      return 13;
     case 'square-large':
       return 1;
     case 'square-multi':
@@ -67,6 +69,12 @@ function encodeBoardTag(config: BoardConfig): CompactBoardTag {
       return 11;
     case 'star-large':
       return 12;
+    case 'flower':
+      return 14;
+    case 'bunny':
+      return 15;
+    case 'pony':
+      return 16;
   }
 }
 
@@ -75,6 +83,8 @@ function decodeBoardTag(tag: unknown): BoardConfig | null {
     switch (tag) {
       case 0:
         return { kind: 'square-small' };
+      case 13:
+        return { kind: 'square-medium' };
       case 1:
         return { kind: 'square-large' };
       case 4:
@@ -95,6 +105,12 @@ function decodeBoardTag(tag: unknown): BoardConfig | null {
         return { kind: 'star-small' };
       case 12:
         return { kind: 'star-large' };
+      case 14:
+        return { kind: 'flower' };
+      case 15:
+        return { kind: 'bunny' };
+      case 16:
+        return { kind: 'pony' };
       default:
         return null;
     }

@@ -15,6 +15,7 @@ describe('domain/project/shareUrl — compartir diseño en URL autocontenida', (
   it('realiza round-trip exacto en todas las geometrías de placa y tamaños de cuenta', () => {
     const configs: BoardConfig[] = [
       { kind: 'square-small' },
+      { kind: 'square-medium' },
       { kind: 'square-large' },
       { kind: 'square-multi', platesX: 2, platesY: 2 },
       { kind: 'square-custom', width: 17, height: 11 },
@@ -22,6 +23,9 @@ describe('domain/project/shareUrl — compartir diseño en URL autocontenida', (
       { kind: 'circle-large' },
       { kind: 'heart-small' },
       { kind: 'star-large' },
+      { kind: 'flower' },
+      { kind: 'bunny' },
+      { kind: 'pony' },
     ];
 
     for (const boardConfig of configs) {
