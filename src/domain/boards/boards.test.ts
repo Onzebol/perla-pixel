@@ -264,11 +264,11 @@ describe('domain/boards — generadores de bases', () => {
     expect(maxiDims.widthCm).toBeCloseTo(29, 5);
   });
 
-  it('genera las placas reales adicionales (cuadrada 20×20, flor de 7 pétalos, conejo y poni) conexas y válidas', () => {
+  it('genera las placas reales adicionales (cuadrada 21×21, flor de 7 pétalos, conejo y poni) conexas y válidas', () => {
     const sqMed = createBoard({ kind: 'square-medium' });
-    expect(sqMed.pins).toHaveLength(400);
-    expect(sqMed.cols).toBe(20);
-    expect(sqMed.rows).toBe(20);
+    expect(sqMed.pins).toHaveLength(441);
+    expect(sqMed.cols).toBe(21);
+    expect(sqMed.rows).toBe(21);
     assertGraphConsistency(sqMed);
 
     const flower = createBoard({ kind: 'flower' });

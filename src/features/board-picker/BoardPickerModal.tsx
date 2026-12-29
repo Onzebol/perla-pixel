@@ -249,7 +249,7 @@ function BoardPickerDialog({ onClose }: { readonly onClose: () => void }) {
                   >
                     <BoardThumbnail kind="square-medium" />
                     <span className="board-option-name">Cuadrada mediana</span>
-                    <span className="board-option-meta">20 × 20 · 400 pivotes</span>
+                    <span className="board-option-meta">21 × 21 · 441 pivotes</span>
                   </button>
 
                   <button

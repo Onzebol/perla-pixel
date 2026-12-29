@@ -560,7 +560,7 @@ export function createBoard(rawConfig: BoardConfig): BoardSpec {
       const pins = buildSquarePins(MEDIUM_SQUARE_SIZE, MEDIUM_SQUARE_SIZE);
       return finalizeBoard({
         id: 'square-medium',
-        name: 'Cuadrada mediana (20×20)',
+        name: 'Cuadrada mediana (21×21)',
         geometry: 'square',
         config,
         pins,

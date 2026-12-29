@@ -12,7 +12,7 @@ Aplicación web 100 % cliente (**PWA instalable**) para diseñar patrones de **a
 ## Funcionalidades actuales
 
 - **17 tipos de bases reales y tamaños Midi / Mini / Maxi:**
-  - Cuadrada pequeña (`14×14`), **mediana (`20×20`)**, estándar (`29×29`), multi-placa encajable (hasta `6×6` con guías cada 29 pivotes) y personalizada (`5` a `150` por lado).
+  - Cuadrada pequeña (`14×14`), **mediana (`21×21`)**, estándar (`29×29`), multi-placa encajable (hasta `6×6` con guías cada 29 pivotes) y personalizada (`5` a `150` por lado).
   - Hexagonal pequeña (`169`), mediana (`469`) y grande (`721`).
   - Circular concéntrica pequeña (`169`) y grande (`631`).
   - Siluetas con su contorno real: Corazón pequeño y grande, Estrella pequeña y grande, **Flor (7 pétalos)**, **Conejo** y **Poni / Caballo**.

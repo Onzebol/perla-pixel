@@ -13,7 +13,7 @@ export const BEAD_SIZE_LABELS: Record<BeadSize, { name: string; detail: string }
 };
 
 export const STANDARD_PLATE_SIZE = 29;
-export const MEDIUM_SQUARE_SIZE = 20;
+export const MEDIUM_SQUARE_SIZE = 21;
 export const SMALL_SQUARE_SIZE = 14;
 export const MIN_CUSTOM_DIMENSION = 5;
 export const MAX_CUSTOM_DIMENSION = 150;
