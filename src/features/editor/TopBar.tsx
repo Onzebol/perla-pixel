@@ -23,7 +23,6 @@ import {
 interface TopBarProps {
   readonly onOpenBoardPicker: () => void;
   readonly onOpenProjects: () => void;
-  readonly onOpenImageImport: () => void;
   readonly onOpenTracing: () => void;
   readonly onOpenExport: () => void;
   readonly onRequestClear: () => void;
@@ -38,7 +37,6 @@ const VIEW_MODES: ReadonlyArray<{ id: ViewMode; label: string }> = [
 export function TopBar({
   onOpenBoardPicker,
   onOpenProjects,
-  onOpenImageImport,
   onOpenTracing,
   onOpenExport,
   onRequestClear,
@@ -182,16 +180,6 @@ export function TopBar({
         >
           <FolderIcon className="btn-icon" />
           <span className="import-trigger-label">Proyectos</span>
-        </button>
-
-        <button
-          type="button"
-          className="import-trigger-btn"
-          title="Convertir una imagen o foto automáticamente en abalorios"
-          onClick={onOpenImageImport}
-        >
-          <ImageImportIcon className="btn-icon" />
-          <span className="import-trigger-label">Imagen</span>
         </button>
 
         <button
