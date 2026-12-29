@@ -1,32 +1,27 @@
-export interface BeadColor {
-  readonly id: string;
-  readonly code: string;
-  readonly name: string;
-  readonly hex: string;
-  readonly symbol: string;
-}
+import type { BeadColor } from './types';
+
+export type { BeadColor } from './types';
 
 /**
- * Paleta inicial de 16 colores clásicos (códigos compatibles con Hama Midi)
- * para poder dibujar desde el primer día antes de añadir los catálogos completos en Fase 2.
+ * Paleta inicial de 16 colores clásicos (compatibles con los códigos oficiales de Hama Midi).
  */
 export const BASIC_PALETTE: readonly BeadColor[] = [
-  { id: '01', code: '01', name: 'Blanco', hex: '#F7F7F5', symbol: '1' },
-  { id: '18', code: '18', name: 'Negro', hex: '#1E2024', symbol: 'N' },
-  { id: '17', code: '17', name: 'Gris', hex: '#8D99AE', symbol: 'G' },
-  { id: '05', code: '05', name: 'Rojo', hex: '#D92D20', symbol: 'R' },
-  { id: '22', code: '22', name: 'Rojo oscuro', hex: '#8B1E3F', symbol: 'D' },
-  { id: '04', code: '04', name: 'Naranja', hex: '#F97316', symbol: 'O' },
-  { id: '03', code: '03', name: 'Amarillo', hex: '#FACC15', symbol: 'A' },
-  { id: '10', code: '10', name: 'Verde', hex: '#16A34A', symbol: 'V' },
-  { id: '47', code: '47', name: 'Verde pastel', hex: '#86EFAC', symbol: 'P' },
-  { id: '09', code: '09', name: 'Azul claro', hex: '#38BDF8', symbol: 'C' },
-  { id: '08', code: '08', name: 'Azul', hex: '#2563EB', symbol: 'B' },
-  { id: '07', code: '07', name: 'Morado', hex: '#7C3AED', symbol: 'M' },
-  { id: '06', code: '06', name: 'Rosa', hex: '#F472B6', symbol: 'S' },
-  { id: '26', code: '26', name: 'Carne', hex: '#F6C8A8', symbol: 'K' },
-  { id: '21', code: '21', name: 'Marrón claro', hex: '#B87333', symbol: 'L' },
-  { id: '12', code: '12', name: 'Marrón', hex: '#6B3E26', symbol: 'T' },
+  { id: '01', code: '01', name: 'Blanco', hex: '#F7F7F5', symbol: '1', finish: 'solid' },
+  { id: '18', code: '18', name: 'Negro', hex: '#1E2024', symbol: 'N', finish: 'solid' },
+  { id: '17', code: '17', name: 'Gris', hex: '#88929E', symbol: 'G', finish: 'solid' },
+  { id: '05', code: '05', name: 'Rojo', hex: '#D6242E', symbol: 'R', finish: 'solid' },
+  { id: '22', code: '22', name: 'Rojo oscuro', hex: '#8B1D33', symbol: 'D', finish: 'solid' },
+  { id: '04', code: '04', name: 'Naranja', hex: '#FF6B10', symbol: 'O', finish: 'solid' },
+  { id: '03', code: '03', name: 'Amarillo', hex: '#F7CC1B', symbol: 'A', finish: 'solid' },
+  { id: '10', code: '10', name: 'Verde', hex: '#13A552', symbol: 'V', finish: 'solid' },
+  { id: '47', code: '47', name: 'Verde pastel', hex: '#8CE0A0', symbol: 'P', finish: 'solid' },
+  { id: '09', code: '09', name: 'Azul claro', hex: '#199FE8', symbol: 'C', finish: 'solid' },
+  { id: '08', code: '08', name: 'Azul', hex: '#1D6BC2', symbol: 'B', finish: 'solid' },
+  { id: '07', code: '07', name: 'Morado', hex: '#8652C2', symbol: 'M', finish: 'solid' },
+  { id: '06', code: '06', name: 'Rosa', hex: '#EE6FA7', symbol: 'S', finish: 'solid' },
+  { id: '26', code: '26', name: 'Carne', hex: '#F6D0B1', symbol: 'K', finish: 'solid' },
+  { id: '21', code: '21', name: 'Marrón claro', hex: '#B8743B', symbol: 'L', finish: 'solid' },
+  { id: '12', code: '12', name: 'Marrón', hex: '#5C3422', symbol: 'T', finish: 'solid' },
 ] as const;
 
 export const BASIC_PALETTE_MAP: ReadonlyMap<string, BeadColor> = new Map(
@@ -34,6 +29,10 @@ export const BASIC_PALETTE_MAP: ReadonlyMap<string, BeadColor> = new Map(
 );
 
 export const DEFAULT_COLOR_ID = '05';
+
+export function isValidHexColor(hex: string): boolean {
+  return /^#[0-9A-Fa-f]{6}$/.test(hex);
+}
 
 export function parseHexRgb(hex: string): [number, number, number] {
   const clean = hex.replace('#', '');

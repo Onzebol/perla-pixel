@@ -95,6 +95,7 @@ export interface EditorState {
   undo: () => void;
   redo: () => void;
   clearBoard: () => void;
+  remapBeads: (nextBeads: BeadMap) => void;
   changeBoard: (config: BoardConfig, mode?: 'clear' | 'adapt') => void;
   resetEditor: () => void;
 }
@@ -259,6 +260,17 @@ export const useEditorStore = create<EditorState>((set, get) => ({
     if (Object.keys(state.beads).length === 0) return;
     set({
       beads: {},
+      past: pushPast(state.past, state.beads),
+      future: [],
+      _strokeBase: null,
+    });
+  },
+
+  remapBeads: (nextBeads) => {
+    const state = get();
+    if (beadMapsEqual(state.beads, nextBeads)) return;
+    set({
+      beads: nextBeads,
       past: pushPast(state.past, state.beads),
       future: [],
       _strokeBase: null,
