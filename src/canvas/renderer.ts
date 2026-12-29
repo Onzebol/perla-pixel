@@ -3,6 +3,18 @@ import { getContrastInk, type BeadColor } from '../domain/color';
 import type { BeadMap, SymmetryMode, ViewMode } from '../domain/drawing';
 import { screenToWorld, worldToScreen, type Camera } from './camera';
 
+export interface TracingLayerOptions {
+  readonly element: HTMLImageElement;
+  readonly centerX: number;
+  readonly centerY: number;
+  readonly width: number;
+  readonly height: number;
+  readonly rotationDeg: number;
+  readonly flipX: boolean;
+  readonly opacity: number;
+  readonly isAdjusting: boolean;
+}
+
 export interface RenderBoardOptions {
   readonly board: BoardSpec;
   readonly beads: BeadMap;
@@ -19,6 +31,8 @@ export interface RenderBoardOptions {
   readonly isEraserActive?: boolean;
   /** Cuando está activo (modo montaje), destaca este color y atenúa el resto. */
   readonly highlightedColorId?: string | null;
+  /** Imagen de referencia de fondo para calcar (dibujada detrás de pivotes y cuentas). */
+  readonly tracingLayer?: TracingLayerOptions | null;
 }
 
 const BOARD_BASE_FILL = '#FBFDFE';
@@ -186,6 +200,58 @@ function drawSymmetryAxes(
   ctx.restore();
 }
 
+function drawTracingLayer(
+  ctx: CanvasRenderingContext2D,
+  tracing: TracingLayerOptions,
+  camera: Camera,
+) {
+  const center = worldToScreen(camera, tracing.centerX, tracing.centerY);
+  const drawW = tracing.width * camera.scale;
+  const drawH = tracing.height * camera.scale;
+  if (drawW <= 0 || drawH <= 0) return;
+
+  ctx.save();
+  ctx.translate(center.x, center.y);
+  if (tracing.rotationDeg !== 0) {
+    ctx.rotate((tracing.rotationDeg * Math.PI) / 180);
+  }
+  if (tracing.flipX) {
+    ctx.scale(-1, 1);
+  }
+
+  ctx.globalAlpha = tracing.opacity;
+  ctx.drawImage(tracing.element, -drawW / 2, -drawH / 2, drawW, drawH);
+
+  if (tracing.isAdjusting) {
+    ctx.globalAlpha = 1;
+    ctx.strokeStyle = '#0F766E';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([7, 5]);
+    ctx.strokeRect(-drawW / 2, -drawH / 2, drawW, drawH);
+    ctx.setLineDash([]);
+
+    // Corner handles to make it unmistakable that the image is movable/resizable
+    const handle = 8;
+    ctx.fillStyle = '#FFFFFF';
+    ctx.strokeStyle = '#0F766E';
+    ctx.lineWidth = 2;
+    const corners: ReadonlyArray<[number, number]> = [
+      [-drawW / 2, -drawH / 2],
+      [drawW / 2, -drawH / 2],
+      [-drawW / 2, drawH / 2],
+      [drawW / 2, drawH / 2],
+    ];
+    for (const [cx, cy] of corners) {
+      ctx.beginPath();
+      ctx.rect(cx - handle / 2, cy - handle / 2, handle, handle);
+      ctx.fill();
+      ctx.stroke();
+    }
+  }
+
+  ctx.restore();
+}
+
 function drawEmptyPin(
   ctx: CanvasRenderingContext2D,
   sx: number,
@@ -193,24 +259,29 @@ function drawEmptyPin(
   scale: number,
   viewMode: ViewMode,
   isRectangularGrid: boolean,
+  hasTracingUnderlay: boolean,
 ) {
   if (viewMode === 'flat') {
     if (isRectangularGrid) {
       const half = scale * 0.47;
-      ctx.fillStyle = '#F1F5F9';
-      ctx.fillRect(sx - half, sy - half, half * 2, half * 2);
+      if (!hasTracingUnderlay) {
+        ctx.fillStyle = '#F1F5F9';
+        ctx.fillRect(sx - half, sy - half, half * 2, half * 2);
+      }
       if (scale >= 8) {
-        ctx.strokeStyle = '#DCE4EE';
+        ctx.strokeStyle = hasTracingUnderlay ? 'rgba(15, 23, 42, 0.22)' : '#DCE4EE';
         ctx.lineWidth = 1;
         ctx.strokeRect(sx - half, sy - half, half * 2, half * 2);
       }
     } else {
       ctx.beginPath();
       ctx.arc(sx, sy, Math.max(1.5, scale * 0.44), 0, Math.PI * 2);
-      ctx.fillStyle = '#F1F5F9';
-      ctx.fill();
+      if (!hasTracingUnderlay) {
+        ctx.fillStyle = '#F1F5F9';
+        ctx.fill();
+      }
       if (scale >= 8) {
-        ctx.strokeStyle = '#DCE4EE';
+        ctx.strokeStyle = hasTracingUnderlay ? 'rgba(15, 23, 42, 0.22)' : '#DCE4EE';
         ctx.lineWidth = 1;
         ctx.stroke();
       }
@@ -221,10 +292,10 @@ function drawEmptyPin(
   const pegRadius = Math.max(1.4, scale * 0.16);
   ctx.beginPath();
   ctx.arc(sx, sy, pegRadius, 0, Math.PI * 2);
-  ctx.fillStyle = PIN_EMPTY_FILL;
+  ctx.fillStyle = hasTracingUnderlay ? 'rgba(255, 255, 255, 0.65)' : PIN_EMPTY_FILL;
   ctx.fill();
   if (scale >= 12) {
-    ctx.strokeStyle = PIN_EMPTY_STROKE;
+    ctx.strokeStyle = hasTracingUnderlay ? 'rgba(15, 23, 42, 0.32)' : PIN_EMPTY_STROKE;
     ctx.lineWidth = Math.max(0.8, scale * 0.03);
     ctx.stroke();
   }
@@ -404,12 +475,18 @@ export function renderBoard(ctx: CanvasRenderingContext2D, options: RenderBoardO
     previewColorHex = null,
     isEraserActive = false,
     highlightedColorId = null,
+    tracingLayer = null,
   } = options;
 
   ctx.clearRect(0, 0, viewportWidth, viewportHeight);
 
   // Pegboard tray
   drawBoardBackdrop(ctx, board, camera);
+
+  // Tracing reference image behind pegs and beads
+  if (tracingLayer) {
+    drawTracingLayer(ctx, tracingLayer, camera);
+  }
 
   // Visible world bounds for culling on large boards
   const topLeftWorld = screenToWorld(camera, 0, 0);
@@ -458,10 +535,10 @@ export function renderBoard(ctx: CanvasRenderingContext2D, options: RenderBoardO
       if (highlightedColorId !== null) {
         ctx.save();
         ctx.globalAlpha = 0.45;
-        drawEmptyPin(ctx, sx, sy, scale, viewMode, isRectangularGrid);
+        drawEmptyPin(ctx, sx, sy, scale, viewMode, isRectangularGrid, Boolean(tracingLayer));
         ctx.restore();
       } else {
-        drawEmptyPin(ctx, sx, sy, scale, viewMode, isRectangularGrid);
+        drawEmptyPin(ctx, sx, sy, scale, viewMode, isRectangularGrid, Boolean(tracingLayer));
       }
     }
   }

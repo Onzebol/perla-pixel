@@ -79,7 +79,8 @@
   cursor: pointer;
 }
 
-.import-trigger-btn:hover {
+.import-trigger-btn:hover,
+.import-trigger-btn.is-active {
   background: var(--accent-soft);
   border-color: var(--accent);
   color: var(--accent);
@@ -1696,6 +1697,193 @@
   flex: 1;
 }
 
+/* ── Tracing (modo calco) floating controls & modal ──────────────────────── */
+
+.tracing-pill {
+  position: absolute;
+  top: 0.7rem;
+  left: 50%;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  max-width: calc(100% - 1.2rem);
+  padding: 0.32rem 0.5rem;
+  background: rgba(255, 255, 255, 0.95);
+  backdrop-filter: blur(6px);
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  box-shadow: 0 6px 18px rgba(15, 23, 42, 0.1);
+  z-index: 16;
+}
+
+.tracing-inline-slider {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: var(--ink-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.tracing-inline-slider input[type='range'] {
+  width: 68px;
+  accent-color: var(--accent);
+}
+
+.tracing-adjust-bar {
+  position: absolute;
+  top: 0.7rem;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(640px, calc(100% - 1.2rem));
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  padding: 0.65rem 0.85rem;
+  background: rgba(255, 255, 255, 0.97);
+  backdrop-filter: blur(8px);
+  border: 2px solid var(--accent);
+  border-radius: var(--radius-md);
+  box-shadow: 0 12px 28px rgba(15, 23, 42, 0.16);
+  z-index: 18;
+}
+
+.tracing-adjust-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+}
+
+.tracing-adjust-title {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.tracing-adjust-title strong {
+  font-size: 0.84rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tracing-adjust-title span {
+  font-size: 0.73rem;
+  color: var(--ink-muted);
+}
+
+.tracing-adjust-controls {
+  display: grid;
+  grid-template-columns: 1fr 1fr auto;
+  gap: 0.6rem;
+  align-items: center;
+}
+
+.tracing-slider-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.12rem;
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: var(--ink-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.tracing-slider-field input[type='range'] {
+  width: 100%;
+  accent-color: var(--accent);
+}
+
+.tracing-adjust-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  flex-wrap: wrap;
+}
+
+.tracing-chip {
+  padding: 0.28rem 0.58rem;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-subtle);
+  font-size: 0.75rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.tracing-chip:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.tracing-chip.is-accent {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.tracing-chip.is-muted {
+  opacity: 0.7;
+}
+
+.tracing-chip.is-danger:hover {
+  background: var(--danger-soft);
+  border-color: #fca5a5;
+  color: var(--danger);
+}
+
+.tracing-chip-icon {
+  width: 26px;
+  height: 26px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--bg-subtle);
+  cursor: pointer;
+  font-size: 0.75rem;
+  flex-shrink: 0;
+}
+
+.tracing-modal {
+  max-width: 560px;
+}
+
+.tracing-dropzone {
+  padding: 1.5rem 1.2rem;
+  margin-bottom: 0.85rem;
+}
+
+.tracing-divider {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin: 0.75rem 0;
+  font-size: 0.78rem;
+  color: var(--ink-muted);
+}
+
+.tracing-divider::before,
+.tracing-divider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--border);
+}
+
+.tracing-url-form {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.tracing-url-form .search-input {
+  flex: 1;
+}
+
 /* ── PWA update toast ────────────────────────────────────────────────────── */
 
 .pwa-toast {
@@ -1810,6 +1998,18 @@
   .import-preview-canvas,
   .import-original-img {
     height: 210px;
+  }
+
+  .tracing-adjust-controls {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .tracing-adjust-actions {
+    grid-column: 1 / -1;
+  }
+
+  .tracing-inline-slider {
+    display: none;
   }
 
   .editor-workspace {

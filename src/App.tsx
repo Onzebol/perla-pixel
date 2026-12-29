@@ -3,10 +3,10 @@ import './App.css';
 import type { DrawingTool } from './domain/drawing';
 import { BoardPickerModal } from './features/board-picker';
 import { BoardCanvas, ConfirmDialog, EditorToolbar, PaletteDock, TopBar } from './features/editor';
-import { ImageImportModal } from './features/image-import';
 import { PaletteManagerModal } from './features/palette';
 import { PwaUpdateToast } from './features/pwa';
-import { useEditorStore } from './store';
+import { TracingImageModal } from './features/tracing';
+import { useEditorStore, useTracingStore } from './store';
 
 const TOOL_SHORTCUTS: Record<string, DrawingTool> = {
   b: 'pencil',
@@ -21,13 +21,22 @@ const TOOL_SHORTCUTS: Record<string, DrawingTool> = {
 
 export function App() {
   const [boardPickerOpen, setBoardPickerOpen] = useState(false);
-  const [imageImportOpen, setImageImportOpen] = useState(false);
+  const [tracingModalOpen, setTracingModalOpen] = useState(false);
   const [paletteManagerTab, setPaletteManagerTab] = useState<
     'brands' | 'inventory' | 'custom' | null
   >(null);
   const [clearConfirmOpen, setClearConfirmOpen] = useState(false);
 
   const clearBoard = useEditorStore((s) => s.clearBoard);
+
+  const handleOpenTracing = () => {
+    const tracing = useTracingStore.getState();
+    if (tracing.image) {
+      tracing.setAdjusting(!tracing.isAdjusting);
+    } else {
+      setTracingModalOpen(true);
+    }
+  };
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -63,7 +72,7 @@ export function App() {
         !mod &&
         !e.altKey &&
         !boardPickerOpen &&
-        !imageImportOpen &&
+        !tracingModalOpen &&
         !clearConfirmOpen &&
         !paletteManagerTab
       ) {
@@ -77,25 +86,25 @@ export function App() {
 
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [boardPickerOpen, clearConfirmOpen, imageImportOpen, paletteManagerTab]);
+  }, [boardPickerOpen, clearConfirmOpen, paletteManagerTab, tracingModalOpen]);
 
   return (
     <div className="app-workbench">
       <TopBar
         onOpenBoardPicker={() => setBoardPickerOpen(true)}
-        onOpenImageImport={() => setImageImportOpen(true)}
+        onOpenTracing={handleOpenTracing}
         onRequestClear={() => setClearConfirmOpen(true)}
       />
 
       <main className="editor-workspace">
         <EditorToolbar />
-        <BoardCanvas />
+        <BoardCanvas onOpenTracingModal={() => setTracingModalOpen(true)} />
         <PaletteDock onOpenPaletteManager={(tab = 'inventory') => setPaletteManagerTab(tab)} />
       </main>
 
       <BoardPickerModal open={boardPickerOpen} onClose={() => setBoardPickerOpen(false)} />
 
-      <ImageImportModal open={imageImportOpen} onClose={() => setImageImportOpen(false)} />
+      <TracingImageModal open={tracingModalOpen} onClose={() => setTracingModalOpen(false)} />
 
       <PaletteManagerModal
         open={paletteManagerTab !== null}

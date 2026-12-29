@@ -20,11 +20,26 @@ import {
   getEffectiveHighlightColorId,
   useEditorStore,
   usePaletteStore,
+  useTracingStore,
 } from '../../store';
+import { TracingFloatingBar } from '../tracing';
 
-type InteractionMode = 'idle' | 'pan' | 'pinch' | 'pinch-cooldown' | 'draw' | 'erase' | 'shape';
+type InteractionMode =
+  | 'idle'
+  | 'pan'
+  | 'pinch'
+  | 'pinch-cooldown'
+  | 'tracing-drag'
+  | 'tracing-pinch'
+  | 'draw'
+  | 'erase'
+  | 'shape';
 
-export function BoardCanvas() {
+interface BoardCanvasProps {
+  readonly onOpenTracingModal: () => void;
+}
+
+export function BoardCanvas({ onOpenTracingModal }: BoardCanvasProps) {
   const board = useEditorStore((s) => s.board);
   const beadSize = useEditorStore((s) => s.beadSize);
   const beads = useEditorStore((s) => s.beads);
@@ -40,6 +55,37 @@ export function BoardCanvas() {
   const hoveredHighlightColorId = usePaletteStore((s) => s.hoveredHighlightColorId);
   const pinnedHighlightColorId = usePaletteStore((s) => s.pinnedHighlightColorId);
   const clearHighlight = usePaletteStore((s) => s.clearHighlight);
+
+  const tracingImage = useTracingStore((s) => s.image);
+  const isAdjustingTracing = useTracingStore((s) => s.isAdjusting);
+  const moveTracingImage = useTracingStore((s) => s.moveImage);
+  const zoomTracingImage = useTracingStore((s) => s.zoomImage);
+
+  const [loadedTracingEl, setLoadedTracingEl] = useState<{
+    src: string;
+    element: HTMLImageElement;
+  } | null>(null);
+
+  useEffect(() => {
+    if (!tracingImage) return;
+    const src = tracingImage.src;
+    let cancelled = false;
+    const img = new Image();
+    img.onload = () => {
+      if (!cancelled) {
+        setLoadedTracingEl({ src, element: img });
+      }
+    };
+    img.src = src;
+    return () => {
+      cancelled = true;
+    };
+  }, [tracingImage]);
+
+  const activeTracingElement =
+    tracingImage && loadedTracingEl && loadedTracingEl.src === tracingImage.src
+      ? loadedTracingEl.element
+      : null;
 
   const colorMap = useMemo(
     () => getActiveColorMap({ activePaletteId, customPalettes }),
@@ -63,6 +109,10 @@ export function BoardCanvas() {
 
   const [viewport, setViewport] = useState({ width: 800, height: 600 });
   const [camera, setCamera] = useState<Camera>(() => fitBoardToViewport(board, 800, 600));
+  const cameraRef = useRef<Camera>(camera);
+  useEffect(() => {
+    cameraRef.current = camera;
+  }, [camera]);
   const [spacePressed, setSpacePressed] = useState(false);
   const [isPanning, setIsPanning] = useState(false);
 
@@ -193,9 +243,24 @@ export function BoardCanvas() {
 
     const activeColor = colorMap.get(activeColorId);
     const hoverPins =
-      hoverPinRef.current && tool !== 'pan'
+      hoverPinRef.current && tool !== 'pan' && !isAdjustingTracing
         ? getSymmetryPins(board, hoverPinRef.current, symmetry)
         : [];
+
+    const tracingLayer =
+      tracingImage && tracingImage.visible && activeTracingElement
+        ? {
+            element: activeTracingElement,
+            centerX: tracingImage.centerX,
+            centerY: tracingImage.centerY,
+            width: tracingImage.baseWorldWidth * tracingImage.scale,
+            height: tracingImage.baseWorldHeight * tracingImage.scale,
+            rotationDeg: tracingImage.rotationDeg,
+            flipX: tracingImage.flipX,
+            opacity: tracingImage.opacity,
+            isAdjusting: isAdjustingTracing,
+          }
+        : null;
 
     renderBoard(ctx, {
       board,
@@ -212,17 +277,21 @@ export function BoardCanvas() {
       previewColorHex: activeColor?.hex ?? null,
       isEraserActive: tool === 'eraser' || interactionRef.current.mode === 'erase',
       highlightedColorId,
+      tracingLayer,
     });
   }, [
     activeColorId,
+    activeTracingElement,
     beads,
     board,
     camera,
     colorMap,
     highlightedColorId,
+    isAdjustingTracing,
     showSymbols,
     symmetry,
     tool,
+    tracingImage,
     viewMode,
     viewport,
   ]);
@@ -242,7 +311,7 @@ export function BoardCanvas() {
     };
   }, [scheduleRender]);
 
-  // Non-passive wheel listener for smooth cursor-centered zoom
+  // Non-passive wheel listener for smooth cursor-centered zoom (board camera OR tracing image)
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -252,7 +321,12 @@ export function BoardCanvas() {
       const sx = e.clientX - rect.left;
       const sy = e.clientY - rect.top;
       const factor = e.deltaY < 0 ? 1.14 : 1 / 1.14;
-      setCamera((prev) => zoomCameraAtPoint(prev, sx, sy, factor));
+      if (useTracingStore.getState().isAdjusting) {
+        const world = screenToWorld(cameraRef.current, sx, sy);
+        useTracingStore.getState().zoomImage(factor, world.x, world.y);
+      } else {
+        setCamera((prev) => zoomCameraAtPoint(prev, sx, sy, factor));
+      }
     };
     canvas.addEventListener('wheel', onWheel, { passive: false });
     return () => canvas.removeEventListener('wheel', onWheel);
@@ -284,7 +358,7 @@ export function BoardCanvas() {
     canvas.setPointerCapture(e.pointerId);
     pointersRef.current.set(e.pointerId, pt);
 
-    // 2+ fingers active -> enter pinch-zoom + 2-finger pan cleanly!
+    // 2+ fingers active -> pinch-zoom + 2-finger pan (tracing image if adjusting, else board camera)
     if (pointersRef.current.size >= 2) {
       if (interactionRef.current.mode === 'draw' || interactionRef.current.mode === 'erase') {
         cancelStroke();
@@ -294,7 +368,7 @@ export function BoardCanvas() {
       }
       hoverPinRef.current = null;
       interactionRef.current = {
-        mode: 'pinch',
+        mode: isAdjustingTracing ? 'tracing-pinch' : 'pinch',
         pointerId: null,
         lastScreenX: 0,
         lastScreenY: 0,
@@ -315,7 +389,36 @@ export function BoardCanvas() {
     const isRight = e.button === 2;
     const isLeft = e.button === 0;
 
-    if (isMiddle || (isLeft && (spacePressed || tool === 'pan'))) {
+    if (isMiddle || (isLeft && spacePressed)) {
+      interactionRef.current = {
+        mode: 'pan',
+        pointerId: e.pointerId,
+        lastScreenX: e.clientX,
+        lastScreenY: e.clientY,
+        lastPin: null,
+        shapeStartPin: null,
+        shapeCurrentPin: null,
+      };
+      setIsPanning(true);
+      return;
+    }
+
+    // In tracing adjustment mode, left click / 1 finger moves ONLY the background image
+    if (isAdjustingTracing && isLeft) {
+      interactionRef.current = {
+        mode: 'tracing-drag',
+        pointerId: e.pointerId,
+        lastScreenX: e.clientX,
+        lastScreenY: e.clientY,
+        lastPin: null,
+        shapeStartPin: null,
+        shapeCurrentPin: null,
+      };
+      setIsPanning(true);
+      return;
+    }
+
+    if (isLeft && tool === 'pan') {
       interactionRef.current = {
         mode: 'pan',
         pointerId: e.pointerId,
@@ -410,8 +513,11 @@ export function BoardCanvas() {
     const pt = getLocalPoint(e.clientX, e.clientY);
     if (!pt) return;
 
-    // Multi-touch pinch + 2-finger pan
-    if (interaction.mode === 'pinch' && pointersRef.current.has(e.pointerId)) {
+    // Multi-touch pinch + 2-finger pan (board camera OR tracing image)
+    if (
+      (interaction.mode === 'pinch' || interaction.mode === 'tracing-pinch') &&
+      pointersRef.current.has(e.pointerId)
+    ) {
       const entries = Array.from(pointersRef.current.entries());
       if (entries.length >= 2) {
         const [idA, prevA] = entries[0];
@@ -419,7 +525,26 @@ export function BoardCanvas() {
         pointersRef.current.set(e.pointerId, pt);
         const nextA = idA === e.pointerId ? pt : prevA;
         const nextB = idB === e.pointerId ? pt : prevB;
-        setCamera((prev) => applyPinchGesture(prev, prevA, prevB, nextA, nextB));
+
+        if (interaction.mode === 'tracing-pinch') {
+          const prevMidX = (prevA.x + prevB.x) / 2;
+          const prevMidY = (prevA.y + prevB.y) / 2;
+          const nextMidX = (nextA.x + nextB.x) / 2;
+          const nextMidY = (nextA.y + nextB.y) / 2;
+          const prevDist = Math.hypot(prevB.x - prevA.x, prevB.y - prevA.y);
+          const nextDist = Math.hypot(nextB.x - nextA.x, nextB.y - nextA.y);
+
+          moveTracingImage(
+            (nextMidX - prevMidX) / camera.scale,
+            (nextMidY - prevMidY) / camera.scale,
+          );
+          if (prevDist > 4) {
+            const anchorWorld = screenToWorld(camera, nextMidX, nextMidY);
+            zoomTracingImage(nextDist / prevDist, anchorWorld.x, anchorWorld.y);
+          }
+        } else {
+          setCamera((prev) => applyPinchGesture(prev, prevA, prevB, nextA, nextB));
+        }
       } else {
         pointersRef.current.set(e.pointerId, pt);
       }
@@ -431,6 +556,15 @@ export function BoardCanvas() {
     }
 
     if (interaction.mode === 'pinch-cooldown') {
+      return;
+    }
+
+    if (interaction.mode === 'tracing-drag' && interaction.pointerId === e.pointerId) {
+      const dx = e.clientX - interaction.lastScreenX;
+      const dy = e.clientY - interaction.lastScreenY;
+      interaction.lastScreenX = e.clientX;
+      interaction.lastScreenY = e.clientY;
+      moveTracingImage(dx / camera.scale, dy / camera.scale);
       return;
     }
 
@@ -483,7 +617,7 @@ export function BoardCanvas() {
     pointersRef.current.delete(pointerId);
     const interaction = interactionRef.current;
 
-    if (interaction.mode === 'pinch') {
+    if (interaction.mode === 'pinch' || interaction.mode === 'tracing-pinch') {
       if (pointersRef.current.size > 0) {
         interaction.mode = 'pinch-cooldown';
       } else {
@@ -535,7 +669,7 @@ export function BoardCanvas() {
       applyShape(interaction.shapeStartPin.id, interaction.shapeCurrentPin.id, tool);
       previewPinIdsRef.current = [];
       scheduleRender();
-    } else if (interaction.mode === 'pan') {
+    } else if (interaction.mode === 'pan' || interaction.mode === 'tracing-drag') {
       setIsPanning(false);
     }
 
@@ -571,7 +705,7 @@ export function BoardCanvas() {
 
   const cursorClass = isPanning
     ? 'cursor-grabbing'
-    : spacePressed || tool === 'pan'
+    : spacePressed || tool === 'pan' || isAdjustingTracing
       ? 'cursor-grab'
       : tool === 'eyedropper'
         ? 'cursor-eyedropper'
@@ -585,7 +719,9 @@ export function BoardCanvas() {
 
   return (
     <div ref={containerRef} className="canvas-stage">
-      {pinnedColor && (
+      <TracingFloatingBar onChangeImage={onOpenTracingModal} />
+
+      {pinnedColor && !isAdjustingTracing && (
         <div className="assembly-banner" role="status" aria-live="polite">
           <span
             className="bead-swatch bead-swatch-sm"

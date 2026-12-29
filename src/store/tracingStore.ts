@@ -1,0 +1,233 @@
+import { create } from 'zustand';
+import type { BoundingBox } from '../domain/boards';
+
+export const MIN_TRACING_SCALE = 0.2;
+export const MAX_TRACING_SCALE = 5.0;
+export const MIN_TRACING_OPACITY = 0.1;
+export const MAX_TRACING_OPACITY = 1.0;
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, value));
+}
+
+export interface TracingImage {
+  readonly src: string;
+  readonly label: string;
+  readonly naturalWidth: number;
+  readonly naturalHeight: number;
+  /** Center X in normalized board world units (1.0 = 1 bead diameter). */
+  readonly centerX: number;
+  /** Center Y in normalized board world units (1.0 = 1 bead diameter). */
+  readonly centerY: number;
+  /** Base fitted width in bead diameters at scale = 1.0. */
+  readonly baseWorldWidth: number;
+  /** Base fitted height in bead diameters at scale = 1.0. */
+  readonly baseWorldHeight: number;
+  readonly scale: number;
+  readonly rotationDeg: number;
+  readonly flipX: boolean;
+  readonly opacity: number;
+  readonly visible: boolean;
+}
+
+export interface LoadTracingImageParams {
+  readonly src: string;
+  readonly label: string;
+  readonly naturalWidth: number;
+  readonly naturalHeight: number;
+}
+
+export function computeFittedTracingSize(
+  naturalWidth: number,
+  naturalHeight: number,
+  bounds: BoundingBox,
+): { baseWorldWidth: number; baseWorldHeight: number } {
+  const safeW = Math.max(1, naturalWidth);
+  const safeH = Math.max(1, naturalHeight);
+  const boardW = Math.max(1, bounds.width);
+  const boardH = Math.max(1, bounds.height);
+
+  const imgAspect = safeW / safeH;
+  const boardAspect = boardW / boardH;
+
+  if (imgAspect > boardAspect) {
+    return {
+      baseWorldWidth: boardW,
+      baseWorldHeight: boardW / imgAspect,
+    };
+  }
+  return {
+    baseWorldWidth: boardH * imgAspect,
+    baseWorldHeight: boardH,
+  };
+}
+
+export interface TracingState {
+  image: TracingImage | null;
+  isAdjusting: boolean;
+
+  setImage: (params: LoadTracingImageParams, boardBounds: BoundingBox) => void;
+  setAdjusting: (adjusting: boolean) => void;
+  moveImage: (dxWorld: number, dyWorld: number) => void;
+  zoomImage: (factor: number, anchorWorldX?: number, anchorWorldY?: number) => void;
+  setScale: (scale: number) => void;
+  setOpacity: (opacity: number) => void;
+  setVisible: (visible: boolean) => void;
+  toggleVisible: () => void;
+  setRotationDeg: (deg: number) => void;
+  toggleFlipX: () => void;
+  resetTransform: (boardBounds: BoundingBox) => void;
+  clearImage: () => void;
+}
+
+export const useTracingStore = create<TracingState>((set, get) => ({
+  image: null,
+  isAdjusting: false,
+
+  setImage: (params, boardBounds) => {
+    const { baseWorldWidth, baseWorldHeight } = computeFittedTracingSize(
+      params.naturalWidth,
+      params.naturalHeight,
+      boardBounds,
+    );
+    set({
+      image: {
+        src: params.src,
+        label: params.label,
+        naturalWidth: params.naturalWidth,
+        naturalHeight: params.naturalHeight,
+        centerX: boardBounds.centerX,
+        centerY: boardBounds.centerY,
+        baseWorldWidth,
+        baseWorldHeight,
+        scale: 1,
+        rotationDeg: 0,
+        flipX: false,
+        opacity: 0.55,
+        visible: true,
+      },
+      isAdjusting: true,
+    });
+  },
+
+  setAdjusting: (isAdjusting) => {
+    if (!get().image) {
+      set({ isAdjusting: false });
+      return;
+    }
+    set({ isAdjusting });
+  },
+
+  moveImage: (dxWorld, dyWorld) => {
+    const current = get().image;
+    if (!current) return;
+    set({
+      image: {
+        ...current,
+        centerX: current.centerX + dxWorld,
+        centerY: current.centerY + dyWorld,
+      },
+    });
+  },
+
+  zoomImage: (factor, anchorWorldX, anchorWorldY) => {
+    const current = get().image;
+    if (!current || !Number.isFinite(factor) || factor <= 0) return;
+
+    const nextScale = clamp(current.scale * factor, MIN_TRACING_SCALE, MAX_TRACING_SCALE);
+    if (nextScale === current.scale) return;
+
+    let nextCenterX = current.centerX;
+    let nextCenterY = current.centerY;
+
+    if (anchorWorldX !== undefined && anchorWorldY !== undefined) {
+      const ratio = nextScale / current.scale;
+      nextCenterX = anchorWorldX + (current.centerX - anchorWorldX) * ratio;
+      nextCenterY = anchorWorldY + (current.centerY - anchorWorldY) * ratio;
+    }
+
+    set({
+      image: {
+        ...current,
+        scale: nextScale,
+        centerX: nextCenterX,
+        centerY: nextCenterY,
+      },
+    });
+  },
+
+  setScale: (scale) => {
+    const current = get().image;
+    if (!current) return;
+    set({
+      image: {
+        ...current,
+        scale: clamp(scale, MIN_TRACING_SCALE, MAX_TRACING_SCALE),
+      },
+    });
+  },
+
+  setOpacity: (opacity) => {
+    const current = get().image;
+    if (!current) return;
+    set({
+      image: {
+        ...current,
+        opacity: clamp(opacity, MIN_TRACING_OPACITY, MAX_TRACING_OPACITY),
+      },
+    });
+  },
+
+  setVisible: (visible) => {
+    const current = get().image;
+    if (!current) return;
+    set({ image: { ...current, visible } });
+  },
+
+  toggleVisible: () => {
+    const current = get().image;
+    if (!current) return;
+    set({ image: { ...current, visible: !current.visible } });
+  },
+
+  setRotationDeg: (deg) => {
+    const current = get().image;
+    if (!current) return;
+    set({
+      image: {
+        ...current,
+        rotationDeg: clamp(Math.round(deg), -180, 180),
+      },
+    });
+  },
+
+  toggleFlipX: () => {
+    const current = get().image;
+    if (!current) return;
+    set({ image: { ...current, flipX: !current.flipX } });
+  },
+
+  resetTransform: (boardBounds) => {
+    const current = get().image;
+    if (!current) return;
+    const { baseWorldWidth, baseWorldHeight } = computeFittedTracingSize(
+      current.naturalWidth,
+      current.naturalHeight,
+      boardBounds,
+    );
+    set({
+      image: {
+        ...current,
+        centerX: boardBounds.centerX,
+        centerY: boardBounds.centerY,
+        baseWorldWidth,
+        baseWorldHeight,
+        scale: 1,
+        rotationDeg: 0,
+        flipX: false,
+      },
+    });
+  },
+
+  clearImage: () => set({ image: null, isAdjusting: false }),
+}));

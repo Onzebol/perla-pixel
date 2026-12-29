@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { BEAD_SIZE_LABELS, formatDimensionsCm, getPhysicalDimensions } from '../../domain/boards';
 import type { ViewMode } from '../../domain/drawing';
-import { useEditorStore } from '../../store';
+import { useEditorStore, useTracingStore } from '../../store';
 import { usePwaInstall } from '../pwa';
 import {
   GridBoardIcon,
@@ -15,7 +15,7 @@ import {
 
 interface TopBarProps {
   readonly onOpenBoardPicker: () => void;
-  readonly onOpenImageImport: () => void;
+  readonly onOpenTracing: () => void;
   readonly onRequestClear: () => void;
 }
 
@@ -25,7 +25,7 @@ const VIEW_MODES: ReadonlyArray<{ id: ViewMode; label: string }> = [
   { id: 'flat', label: 'Plano' },
 ];
 
-export function TopBar({ onOpenBoardPicker, onOpenImageImport, onRequestClear }: TopBarProps) {
+export function TopBar({ onOpenBoardPicker, onOpenTracing, onRequestClear }: TopBarProps) {
   const board = useEditorStore((s) => s.board);
   const beadSize = useEditorStore((s) => s.beadSize);
   const beadCount = useEditorStore((s) => Object.keys(s.beads).length);
@@ -33,6 +33,8 @@ export function TopBar({ onOpenBoardPicker, onOpenImageImport, onRequestClear }:
   const showSymbols = useEditorStore((s) => s.showSymbols);
   const canUndo = useEditorStore((s) => s.past.length > 0);
   const canRedo = useEditorStore((s) => s.future.length > 0);
+  const hasTracingImage = useTracingStore((s) => s.image !== null);
+  const isAdjustingTracing = useTracingStore((s) => s.isAdjusting);
 
   const setViewMode = useEditorStore((s) => s.setViewMode);
   const setShowSymbols = useEditorStore((s) => s.setShowSymbols);
@@ -117,12 +119,12 @@ export function TopBar({ onOpenBoardPicker, onOpenImageImport, onRequestClear }:
       <div className="top-bar-right">
         <button
           type="button"
-          className="import-trigger-btn"
-          title="Importar una imagen y convertirla a abalorios"
-          onClick={onOpenImageImport}
+          className={`import-trigger-btn ${hasTracingImage || isAdjustingTracing ? 'is-active' : ''}`}
+          title="Colocar o ajustar una imagen de fondo para calcar"
+          onClick={onOpenTracing}
         >
           <ImageImportIcon className="btn-icon" />
-          <span className="import-trigger-label">Imagen</span>
+          <span className="import-trigger-label">Calco</span>
         </button>
 
         {canInstall && (

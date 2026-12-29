@@ -1,13 +1,14 @@
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { App } from './App';
-import { useEditorStore, usePaletteStore } from './store';
+import { useEditorStore, usePaletteStore, useTracingStore } from './store';
 
 describe('App — editor interactivo, selector de bases y paletas', () => {
   beforeEach(() => {
     useEditorStore.getState().resetEditor();
     usePaletteStore.getState().resetPalettes();
+    useTracingStore.getState().clearImage();
   });
 
   it('muestra la cabecera, herramientas, paleta inicial y lienzo de Perla Pixel', () => {
@@ -127,17 +128,38 @@ describe('App — editor interactivo, selector de bases y paletas', () => {
     expect(useEditorStore.getState().beads['5,5']).toBe('PY04');
   });
 
-  it('abre el modal de conversión de imagen a abalorios desde la barra superior', async () => {
+  it('abre el modal de modo calco, permite cargar imagen de fondo y reajustarla sin perder cuentas', async () => {
     const user = userEvent.setup();
+    useEditorStore.getState().paintPins(['4,4'], '05');
     render(<App />);
 
-    await user.click(screen.getByRole('button', { name: /Imagen/i }));
+    await user.click(screen.getByRole('button', { name: /Calco/i }));
     expect(
-      screen.getByRole('dialog', { name: /Convertir imagen a abalorios/i }),
+      screen.getByRole('dialog', { name: /Imagen de fondo para calcar/i }),
     ).toBeInTheDocument();
-    expect(
-      screen.getByRole('button', { name: /Elegir imagen del dispositivo/i }),
-    ).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Abrir en el editor' })).toBeDisabled();
+    expect(screen.getByLabelText(/URL de la imagen de calco/i)).toBeInTheDocument();
+
+    // Simulamos carga de una imagen de fondo y verificamos la barra de ajuste -> fijar -> reajustar
+    await user.click(screen.getByRole('button', { name: 'Cancelar' }));
+    act(() => {
+      useTracingStore.getState().setImage(
+        {
+          src: 'data:image/png;base64,abc',
+          label: 'pokemon.png',
+          naturalWidth: 200,
+          naturalHeight: 200,
+        },
+        useEditorStore.getState().board.bounds,
+      );
+    });
+
+    expect(await screen.findByText(/Ajustando fondo: pokemon\.png/i)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /Fijar y dibujar/i }));
+    expect(useTracingStore.getState().isAdjusting).toBe(false);
+
+    // Reabrir ajuste en cualquier momento sin perder los abalorios ya colocados
+    await user.click(screen.getByRole('button', { name: 'Ajustar fondo' }));
+    expect(useTracingStore.getState().isAdjusting).toBe(true);
+    expect(useEditorStore.getState().beads['4,4']).toBe('05');
   });
 });
