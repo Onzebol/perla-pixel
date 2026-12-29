@@ -318,6 +318,11 @@ export function App() {
             return;
           }
         }
+        if (key === 't' && useTracingStore.getState().image) {
+          e.preventDefault();
+          useTracingStore.getState().toggleVisible();
+          return;
+        }
         const nextTool = TOOL_SHORTCUTS[key];
         if (nextTool) {
           e.preventDefault();

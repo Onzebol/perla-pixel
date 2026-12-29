@@ -6,6 +6,60 @@ export const MAX_TRACING_SCALE = 20.0;
 export const MIN_TRACING_OPACITY = 0.1;
 export const MAX_TRACING_OPACITY = 1.0;
 
+const TRACING_STORAGE_KEY = 'perla-pixel:tracing:v1';
+
+function loadPersistedTracingImage(): TracingImage | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = window.localStorage.getItem(TRACING_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<TracingImage>;
+    if (
+      !parsed ||
+      typeof parsed.src !== 'string' ||
+      typeof parsed.label !== 'string' ||
+      typeof parsed.naturalWidth !== 'number' ||
+      typeof parsed.naturalHeight !== 'number' ||
+      typeof parsed.centerX !== 'number' ||
+      typeof parsed.centerY !== 'number' ||
+      typeof parsed.baseWorldWidth !== 'number' ||
+      typeof parsed.baseWorldHeight !== 'number'
+    ) {
+      return null;
+    }
+    return {
+      src: parsed.src,
+      label: parsed.label,
+      naturalWidth: parsed.naturalWidth,
+      naturalHeight: parsed.naturalHeight,
+      centerX: parsed.centerX,
+      centerY: parsed.centerY,
+      baseWorldWidth: parsed.baseWorldWidth,
+      baseWorldHeight: parsed.baseWorldHeight,
+      scale: clamp(Number(parsed.scale) || 1, MIN_TRACING_SCALE, MAX_TRACING_SCALE),
+      rotationDeg: normalizeRotationDeg(Number(parsed.rotationDeg) || 0),
+      flipX: Boolean(parsed.flipX),
+      opacity: clamp(Number(parsed.opacity) || 0.55, MIN_TRACING_OPACITY, MAX_TRACING_OPACITY),
+      visible: parsed.visible !== false,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function persistTracingImage(image: TracingImage | null): void {
+  if (typeof window === 'undefined') return;
+  try {
+    if (!image) {
+      window.localStorage.removeItem(TRACING_STORAGE_KEY);
+    } else {
+      window.localStorage.setItem(TRACING_STORAGE_KEY, JSON.stringify(image));
+    }
+  } catch {
+    // Ignore storage quota errors for very large data URLs
+  }
+}
+
 function clamp(value: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, value));
 }
@@ -95,7 +149,7 @@ export interface TracingState {
 }
 
 export const useTracingStore = create<TracingState>((set, get) => ({
-  image: null,
+  image: loadPersistedTracingImage(),
   isAdjusting: false,
 
   setImage: (params, boardBounds) => {
@@ -104,22 +158,24 @@ export const useTracingStore = create<TracingState>((set, get) => ({
       params.naturalHeight,
       boardBounds,
     );
+    const next: TracingImage = {
+      src: params.src,
+      label: params.label,
+      naturalWidth: params.naturalWidth,
+      naturalHeight: params.naturalHeight,
+      centerX: boardBounds.centerX,
+      centerY: boardBounds.centerY,
+      baseWorldWidth,
+      baseWorldHeight,
+      scale: 1,
+      rotationDeg: 0,
+      flipX: false,
+      opacity: 0.55,
+      visible: true,
+    };
+    persistTracingImage(next);
     set({
-      image: {
-        src: params.src,
-        label: params.label,
-        naturalWidth: params.naturalWidth,
-        naturalHeight: params.naturalHeight,
-        centerX: boardBounds.centerX,
-        centerY: boardBounds.centerY,
-        baseWorldWidth,
-        baseWorldHeight,
-        scale: 1,
-        rotationDeg: 0,
-        flipX: false,
-        opacity: 0.55,
-        visible: true,
-      },
+      image: next,
       isAdjusting: true,
     });
   },
@@ -135,13 +191,13 @@ export const useTracingStore = create<TracingState>((set, get) => ({
   moveImage: (dxWorld, dyWorld) => {
     const current = get().image;
     if (!current) return;
-    set({
-      image: {
-        ...current,
-        centerX: current.centerX + dxWorld,
-        centerY: current.centerY + dyWorld,
-      },
-    });
+    const next: TracingImage = {
+      ...current,
+      centerX: current.centerX + dxWorld,
+      centerY: current.centerY + dyWorld,
+    };
+    persistTracingImage(next);
+    set({ image: next });
   },
 
   zoomImage: (factor, anchorWorldX, anchorWorldY) => {
@@ -160,14 +216,14 @@ export const useTracingStore = create<TracingState>((set, get) => ({
       nextCenterY = anchorWorldY + (current.centerY - anchorWorldY) * ratio;
     }
 
-    set({
-      image: {
-        ...current,
-        scale: nextScale,
-        centerX: nextCenterX,
-        centerY: nextCenterY,
-      },
-    });
+    const next: TracingImage = {
+      ...current,
+      scale: nextScale,
+      centerX: nextCenterX,
+      centerY: nextCenterY,
+    };
+    persistTracingImage(next);
+    set({ image: next });
   },
 
   setScale: (scale, anchorWorldX, anchorWorldY) => {
@@ -185,37 +241,41 @@ export const useTracingStore = create<TracingState>((set, get) => ({
       nextCenterY = anchorWorldY + (current.centerY - anchorWorldY) * ratio;
     }
 
-    set({
-      image: {
-        ...current,
-        scale: nextScale,
-        centerX: nextCenterX,
-        centerY: nextCenterY,
-      },
-    });
+    const next: TracingImage = {
+      ...current,
+      scale: nextScale,
+      centerX: nextCenterX,
+      centerY: nextCenterY,
+    };
+    persistTracingImage(next);
+    set({ image: next });
   },
 
   setOpacity: (opacity) => {
     const current = get().image;
     if (!current) return;
-    set({
-      image: {
-        ...current,
-        opacity: clamp(opacity, MIN_TRACING_OPACITY, MAX_TRACING_OPACITY),
-      },
-    });
+    const next: TracingImage = {
+      ...current,
+      opacity: clamp(opacity, MIN_TRACING_OPACITY, MAX_TRACING_OPACITY),
+    };
+    persistTracingImage(next);
+    set({ image: next });
   },
 
   setVisible: (visible) => {
     const current = get().image;
     if (!current) return;
-    set({ image: { ...current, visible } });
+    const next: TracingImage = { ...current, visible };
+    persistTracingImage(next);
+    set({ image: next });
   },
 
   toggleVisible: () => {
     const current = get().image;
     if (!current) return;
-    set({ image: { ...current, visible: !current.visible } });
+    const next: TracingImage = { ...current, visible: !current.visible };
+    persistTracingImage(next);
+    set({ image: next });
   },
 
   setRotationDeg: (deg, anchorWorldX, anchorWorldY) => {
@@ -237,14 +297,14 @@ export const useTracingStore = create<TracingState>((set, get) => ({
       nextCenterY = anchorWorldY + dx * sin + dy * cos;
     }
 
-    set({
-      image: {
-        ...current,
-        rotationDeg: nextRotationDeg,
-        centerX: nextCenterX,
-        centerY: nextCenterY,
-      },
-    });
+    const next: TracingImage = {
+      ...current,
+      rotationDeg: nextRotationDeg,
+      centerX: nextCenterX,
+      centerY: nextCenterY,
+    };
+    persistTracingImage(next);
+    set({ image: next });
   },
 
   rotateImage: (deltaDeg, anchorWorldX, anchorWorldY) => {
@@ -265,20 +325,22 @@ export const useTracingStore = create<TracingState>((set, get) => ({
       nextCenterY = anchorWorldY + dx * sin + dy * cos;
     }
 
-    set({
-      image: {
-        ...current,
-        rotationDeg: nextRotationDeg,
-        centerX: nextCenterX,
-        centerY: nextCenterY,
-      },
-    });
+    const next: TracingImage = {
+      ...current,
+      rotationDeg: nextRotationDeg,
+      centerX: nextCenterX,
+      centerY: nextCenterY,
+    };
+    persistTracingImage(next);
+    set({ image: next });
   },
 
   toggleFlipX: () => {
     const current = get().image;
     if (!current) return;
-    set({ image: { ...current, flipX: !current.flipX } });
+    const next: TracingImage = { ...current, flipX: !current.flipX };
+    persistTracingImage(next);
+    set({ image: next });
   },
 
   resetTransform: (boardBounds) => {
@@ -289,19 +351,22 @@ export const useTracingStore = create<TracingState>((set, get) => ({
       current.naturalHeight,
       boardBounds,
     );
-    set({
-      image: {
-        ...current,
-        centerX: boardBounds.centerX,
-        centerY: boardBounds.centerY,
-        baseWorldWidth,
-        baseWorldHeight,
-        scale: 1,
-        rotationDeg: 0,
-        flipX: false,
-      },
-    });
+    const next: TracingImage = {
+      ...current,
+      centerX: boardBounds.centerX,
+      centerY: boardBounds.centerY,
+      baseWorldWidth,
+      baseWorldHeight,
+      scale: 1,
+      rotationDeg: 0,
+      flipX: false,
+    };
+    persistTracingImage(next);
+    set({ image: next });
   },
 
-  clearImage: () => set({ image: null, isAdjusting: false }),
+  clearImage: () => {
+    persistTracingImage(null);
+    set({ image: null, isAdjusting: false });
+  },
 }));

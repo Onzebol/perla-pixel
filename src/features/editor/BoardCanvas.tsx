@@ -18,12 +18,14 @@ import {
 } from '../../domain/drawing';
 import {
   getActiveColorMap,
+  getActivePalette,
+  getAvailableColorIdSet,
   getEffectiveHighlightColorId,
   useEditorStore,
   usePaletteStore,
   useTracingStore,
 } from '../../store';
-import { TracingFloatingBar } from '../tracing';
+import { sampleTracingColorAtWorldPoint, TracingFloatingBar } from '../tracing';
 
 type InteractionMode =
   | 'idle'
@@ -80,10 +82,23 @@ export function BoardCanvas({ onOpenTracingModal }: BoardCanvasProps) {
     const src = tracingImage.src;
     let cancelled = false;
     const img = new Image();
+    if (/^https?:\/\//i.test(src)) {
+      img.crossOrigin = 'anonymous';
+    }
     img.onload = () => {
       if (!cancelled) {
         setLoadedTracingEl({ src, element: img });
       }
+    };
+    img.onerror = () => {
+      if (cancelled || !img.crossOrigin) return;
+      const fallback = new Image();
+      fallback.onload = () => {
+        if (!cancelled) {
+          setLoadedTracingEl({ src, element: fallback });
+        }
+      };
+      fallback.src = src;
     };
     img.src = src;
     return () => {
@@ -549,7 +564,26 @@ export function BoardCanvas({ onOpenTracingModal }: BoardCanvasProps) {
     }
 
     if (tool === 'eyedropper') {
-      pickColor(pin.id);
+      const pickedFromBead = pickColor(pin.id);
+      if (!pickedFromBead && tracingImage && tracingImage.visible && activeTracingElement) {
+        const paletteState = usePaletteStore.getState();
+        const activePalette = getActivePalette(paletteState);
+        const availableSet = getAvailableColorIdSet(paletteState, activePalette);
+        const candidates = paletteState.onlyAvailableFilter
+          ? activePalette.colors.filter((c) => availableSet.has(c.id))
+          : activePalette.colors;
+        const world = screenToWorld(camera, pt.x, pt.y);
+        const matched = sampleTracingColorAtWorldPoint(
+          activeTracingElement,
+          tracingImage,
+          world.x,
+          world.y,
+          candidates.length > 0 ? candidates : activePalette.colors,
+        );
+        if (matched) {
+          useEditorStore.getState().setActiveColor(matched.id);
+        }
+      }
       return;
     }
 

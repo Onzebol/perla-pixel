@@ -62,6 +62,7 @@ export function TracingFloatingBar({ onChangeImage }: TracingFloatingBarProps) {
           type="button"
           className={`tracing-chip ${!image.visible ? 'is-muted' : ''}`}
           aria-pressed={image.visible}
+          title={image.visible ? 'Ocultar fondo (T)' : 'Mostrar fondo (T)'}
           onClick={toggleVisible}
         >
           {image.visible ? 'Ocultar fondo' : 'Mostrar fondo'}
