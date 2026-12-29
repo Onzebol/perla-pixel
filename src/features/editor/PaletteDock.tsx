@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { BASIC_PALETTE, BASIC_PALETTE_MAP } from '../../domain/color';
 import { useEditorStore } from '../../store';
 
@@ -8,6 +8,8 @@ export function PaletteDock() {
   const tool = useEditorStore((s) => s.tool);
   const setActiveColor = useEditorStore((s) => s.setActiveColor);
   const setTool = useEditorStore((s) => s.setTool);
+
+  const [mobileCountsOpen, setMobileCountsOpen] = useState(false);
 
   const activeColor = BASIC_PALETTE_MAP.get(activeColorId) ?? BASIC_PALETTE[0];
 
@@ -26,7 +28,7 @@ export function PaletteDock() {
 
   const handleSelectColor = (colorId: string) => {
     setActiveColor(colorId);
-    if (tool === 'eraser' || tool === 'eyedropper') {
+    if (tool === 'eraser' || tool === 'eyedropper' || tool === 'pan') {
       setTool('pencil');
     }
   };
@@ -47,7 +49,7 @@ export function PaletteDock() {
         </div>
       </div>
 
-      <div className="palette-section">
+      <div className="palette-section palette-swatches-section">
         <span className="section-label">Paleta clásica</span>
         <div className="swatch-grid" role="listbox" aria-label="Colores disponibles">
           {BASIC_PALETTE.map((color) => {
@@ -68,14 +70,34 @@ export function PaletteDock() {
             );
           })}
         </div>
+
+        <button
+          type="button"
+          className={`mobile-counts-trigger ${mobileCountsOpen ? 'is-active' : ''}`}
+          aria-expanded={mobileCountsOpen}
+          aria-label="Ver recuento de cuentas por color"
+          onClick={() => setMobileCountsOpen((v) => !v)}
+        >
+          {colorCounts.length > 0 ? `${colorCounts.length} col.` : '0 col.'}
+        </button>
       </div>
 
-      <div className="palette-section used-colors-section">
-        <span className="section-label">Cuentas en la placa</span>
+      <div
+        className={`palette-section used-colors-section ${mobileCountsOpen ? 'is-mobile-open' : ''}`}
+      >
+        <div className="used-colors-header">
+          <span className="section-label">Cuentas en la placa</span>
+          <button
+            type="button"
+            className="mobile-counts-close"
+            aria-label="Cerrar recuento"
+            onClick={() => setMobileCountsOpen(false)}
+          >
+            ✕
+          </button>
+        </div>
         {colorCounts.length === 0 ? (
-          <p className="empty-hint">
-            Haz clic o arrastra sobre los pivotes para empezar tu diseño.
-          </p>
+          <p className="empty-hint">Toca o arrastra sobre los pivotes para empezar tu diseño.</p>
         ) : (
           <ul className="used-color-list">
             {colorCounts.map(({ color, count }) => (
@@ -83,7 +105,10 @@ export function PaletteDock() {
                 <button
                   type="button"
                   className="used-color-row"
-                  onClick={() => handleSelectColor(color.id)}
+                  onClick={() => {
+                    handleSelectColor(color.id);
+                    setMobileCountsOpen(false);
+                  }}
                 >
                   <span
                     className="bead-swatch bead-swatch-sm"

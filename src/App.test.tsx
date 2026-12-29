@@ -81,4 +81,21 @@ describe('App — editor interactivo y selector de bases', () => {
     await user.click(confirmButtons[confirmButtons.length - 1]);
     expect(useEditorStore.getState().beads).toEqual({});
   });
+
+  it('permite activar la herramienta Mover (pan) y usar el menú móvil de opciones de vista', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+
+    await user.click(screen.getByRole('button', { name: /Mover \(H\)/i }));
+    expect(useEditorStore.getState().tool).toBe('pan');
+
+    // Al elegir un color desde la paleta mientras está Mover activo, vuelve cómodamente a Lápiz
+    await user.click(screen.getByRole('option', { name: /Azul \(código 08\)/i }));
+    expect(useEditorStore.getState().activeColorId).toBe('08');
+    expect(useEditorStore.getState().tool).toBe('pencil');
+
+    await user.click(screen.getByRole('button', { name: 'Opciones de vista' }));
+    await user.click(screen.getByRole('button', { name: /Mostrar símbolos y códigos/i }));
+    expect(useEditorStore.getState().showSymbols).toBe(true);
+  });
 });

@@ -8,6 +8,7 @@ import { useEditorStore } from './store';
 
 const TOOL_SHORTCUTS: Record<string, DrawingTool> = {
   b: 'pencil',
+  h: 'pan',
   e: 'eraser',
   g: 'fill',
   i: 'eyedropper',

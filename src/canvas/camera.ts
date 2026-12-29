@@ -74,3 +74,38 @@ export function zoomCameraAtPoint(
     offsetY: screenY - world.y * nextScale,
   };
 }
+
+export interface ScreenPoint {
+  readonly x: number;
+  readonly y: number;
+}
+
+/**
+ * Aplica simultáneamente zoom por pellizco (pinch) y desplazamiento (pan) con dos dedos,
+ * manteniendo el punto del lienzo bajo el centro de ambos dedos bloqueado durante el gesto.
+ */
+export function applyPinchGesture(
+  camera: Camera,
+  prevA: ScreenPoint,
+  prevB: ScreenPoint,
+  nextA: ScreenPoint,
+  nextB: ScreenPoint,
+): Camera {
+  const prevMidX = (prevA.x + prevB.x) / 2;
+  const prevMidY = (prevA.y + prevB.y) / 2;
+  const nextMidX = (nextA.x + nextB.x) / 2;
+  const nextMidY = (nextA.y + nextB.y) / 2;
+
+  const prevDist = Math.hypot(prevB.x - prevA.x, prevB.y - prevA.y);
+  const nextDist = Math.hypot(nextB.x - nextA.x, nextB.y - nextA.y);
+  const factor = prevDist > 4 ? nextDist / prevDist : 1;
+
+  const worldMid = screenToWorld(camera, prevMidX, prevMidY);
+  const nextScale = clampScale(camera.scale * factor);
+
+  return {
+    scale: nextScale,
+    offsetX: nextMidX - worldMid.x * nextScale,
+    offsetY: nextMidY - worldMid.y * nextScale,
+  };
+}

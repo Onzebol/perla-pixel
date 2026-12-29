@@ -5,6 +5,7 @@ import {
   CircleIcon,
   EraserIcon,
   EyedropperIcon,
+  HandIcon,
   LineIcon,
   PencilIcon,
   RectIcon,
@@ -18,19 +19,20 @@ const TOOLS: ReadonlyArray<{
   Icon: typeof PencilIcon;
 }> = [
   { id: 'pencil', label: 'Lápiz', shortcut: 'B', Icon: PencilIcon },
+  { id: 'pan', label: 'Mover', shortcut: 'H', Icon: HandIcon },
   { id: 'eraser', label: 'Borrador', shortcut: 'E', Icon: EraserIcon },
-  { id: 'fill', label: 'Cubo de relleno', shortcut: 'G', Icon: BucketIcon },
-  { id: 'eyedropper', label: 'Cuentagotas', shortcut: 'I', Icon: EyedropperIcon },
+  { id: 'fill', label: 'Relleno', shortcut: 'G', Icon: BucketIcon },
+  { id: 'eyedropper', label: 'Gotero', shortcut: 'I', Icon: EyedropperIcon },
   { id: 'line', label: 'Línea', shortcut: 'L', Icon: LineIcon },
   { id: 'rectangle', label: 'Rectángulo', shortcut: 'R', Icon: RectIcon },
   { id: 'circle', label: 'Círculo', shortcut: 'C', Icon: CircleIcon },
 ];
 
-const SYMMETRIES: ReadonlyArray<{ id: SymmetryMode; label: string }> = [
-  { id: 'none', label: 'Sin simetría' },
-  { id: 'horizontal', label: 'Espejo horizontal' },
-  { id: 'vertical', label: 'Espejo vertical' },
-  { id: 'quad', label: 'Simetría en 4 cuadrantes' },
+const SYMMETRIES: ReadonlyArray<{ id: SymmetryMode; label: string; short: string }> = [
+  { id: 'none', label: 'Sin simetría', short: 'Normal' },
+  { id: 'horizontal', label: 'Espejo horizontal', short: 'Espejo H' },
+  { id: 'vertical', label: 'Espejo vertical', short: 'Espejo V' },
+  { id: 'quad', label: 'Simetría en 4 cuadrantes', short: '4 lados' },
 ];
 
 export function EditorToolbar() {
@@ -96,15 +98,7 @@ export function EditorToolbar() {
             onClick={() => setSymmetry(item.id)}
           >
             <SymmetryIcon mode={item.id} className="tool-icon" />
-            <span className="tool-label">
-              {item.id === 'none'
-                ? 'Normal'
-                : item.id === 'horizontal'
-                  ? 'Espejo H'
-                  : item.id === 'vertical'
-                    ? 'Espejo V'
-                    : '4 lados'}
-            </span>
+            <span className="tool-label">{item.short}</span>
           </button>
         ))}
       </div>

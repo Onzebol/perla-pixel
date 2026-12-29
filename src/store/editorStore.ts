@@ -82,6 +82,7 @@ export interface EditorState {
   beginStroke: () => void;
   paintPins: (pinIds: readonly string[], colorId: string | null) => void;
   endStroke: () => void;
+  cancelStroke: () => void;
 
   applyFill: (startPinId: string) => void;
   applyShape: (
@@ -166,6 +167,15 @@ export const useEditorStore = create<EditorState>((set, get) => ({
     set({
       past: pushPast(state.past, state._strokeBase),
       future: [],
+      _strokeBase: null,
+    });
+  },
+
+  cancelStroke: () => {
+    const state = get();
+    if (state._strokeBase === null) return;
+    set({
+      beads: state._strokeBase,
       _strokeBase: null,
     });
   },

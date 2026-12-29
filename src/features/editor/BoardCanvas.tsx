@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  applyPinchGesture,
   fitBoardToViewport,
   renderBoard,
   screenToWorld,
   zoomCameraAtPoint,
   type Camera,
+  type ScreenPoint,
 } from '../../canvas';
 import { formatDimensionsCm, getPhysicalDimensions, hitTest, type Pin } from '../../domain/boards';
 import { BASIC_PALETTE_MAP } from '../../domain/color';
@@ -16,7 +18,7 @@ import {
 } from '../../domain/drawing';
 import { useEditorStore } from '../../store';
 
-type InteractionMode = 'idle' | 'pan' | 'draw' | 'erase' | 'shape';
+type InteractionMode = 'idle' | 'pan' | 'pinch' | 'pinch-cooldown' | 'draw' | 'erase' | 'shape';
 
 export function BoardCanvas() {
   const board = useEditorStore((s) => s.board);
@@ -32,6 +34,7 @@ export function BoardCanvas() {
   const beginStroke = useEditorStore((s) => s.beginStroke);
   const paintPins = useEditorStore((s) => s.paintPins);
   const endStroke = useEditorStore((s) => s.endStroke);
+  const cancelStroke = useEditorStore((s) => s.cancelStroke);
   const applyFill = useEditorStore((s) => s.applyFill);
   const applyShape = useEditorStore((s) => s.applyShape);
   const pickColor = useEditorStore((s) => s.pickColor);
@@ -44,7 +47,9 @@ export function BoardCanvas() {
   const [spacePressed, setSpacePressed] = useState(false);
   const [isPanning, setIsPanning] = useState(false);
 
-  // Mutable refs for lag-free pointer gestures & rAF rendering
+  // Active pointers for simultaneous 2-finger pinch-zoom + 2-finger pan
+  const pointersRef = useRef<Map<number, ScreenPoint>>(new Map());
+
   const interactionRef = useRef<{
     mode: InteractionMode;
     pointerId: number | null;
@@ -67,14 +72,16 @@ export function BoardCanvas() {
   const previewPinIdsRef = useRef<string[]>([]);
   const rafIdRef = useRef<number | null>(null);
 
+  const fitPadding = viewport.width < 520 ? 18 : 40;
+
   const fitScale = useMemo(
-    () => fitBoardToViewport(board, viewport.width, viewport.height).scale,
-    [board, viewport.width, viewport.height],
+    () => fitBoardToViewport(board, viewport.width, viewport.height, fitPadding).scale,
+    [board, viewport.width, viewport.height, fitPadding],
   );
 
   const handleFit = useCallback(() => {
-    setCamera(fitBoardToViewport(board, viewport.width, viewport.height));
-  }, [board, viewport.width, viewport.height]);
+    setCamera(fitBoardToViewport(board, viewport.width, viewport.height, fitPadding));
+  }, [board, viewport.width, viewport.height, fitPadding]);
 
   // Refit automatically when board changes
   const prevBoardIdRef = useRef<string>(board.id);
@@ -83,9 +90,9 @@ export function BoardCanvas() {
       prevBoardIdRef.current = board.id;
       hoverPinRef.current = null;
       previewPinIdsRef.current = [];
-      setCamera(fitBoardToViewport(board, viewport.width, viewport.height));
+      setCamera(fitBoardToViewport(board, viewport.width, viewport.height, fitPadding));
     }
-  }, [board, viewport.width, viewport.height]);
+  }, [board, viewport.width, viewport.height, fitPadding]);
 
   // Track container dimensions cleanly
   const hasMeasuredRef = useRef(false);
@@ -98,7 +105,8 @@ export function BoardCanvas() {
       setViewport({ width, height });
       if (!hasMeasuredRef.current) {
         hasMeasuredRef.current = true;
-        setCamera(fitBoardToViewport(useEditorStore.getState().board, width, height));
+        const pad = width < 520 ? 18 : 40;
+        setCamera(fitBoardToViewport(useEditorStore.getState().board, width, height, pad));
       }
     };
 
@@ -165,9 +173,10 @@ export function BoardCanvas() {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
     const activeColor = BASIC_PALETTE_MAP.get(activeColorId);
-    const hoverPins = hoverPinRef.current
-      ? getSymmetryPins(board, hoverPinRef.current, symmetry)
-      : [];
+    const hoverPins =
+      hoverPinRef.current && tool !== 'pan'
+        ? getSymmetryPins(board, hoverPinRef.current, symmetry)
+        : [];
 
     renderBoard(ctx, {
       board,
@@ -217,14 +226,16 @@ export function BoardCanvas() {
     return () => canvas.removeEventListener('wheel', onWheel);
   }, []);
 
-  const getPinAtClientPoint = useCallback(
-    (clientX: number, clientY: number): Pin | null => {
-      const canvas = canvasRef.current;
-      if (!canvas) return null;
-      const rect = canvas.getBoundingClientRect();
-      const sx = clientX - rect.left;
-      const sy = clientY - rect.top;
-      const world = screenToWorld(camera, sx, sy);
+  const getLocalPoint = (clientX: number, clientY: number): ScreenPoint | null => {
+    const canvas = canvasRef.current;
+    if (!canvas) return null;
+    const rect = canvas.getBoundingClientRect();
+    return { x: clientX - rect.left, y: clientY - rect.top };
+  };
+
+  const getPinAtLocalPoint = useCallback(
+    (pt: ScreenPoint): Pin | null => {
+      const world = screenToWorld(camera, pt.x, pt.y);
       return hitTest(board, world.x, world.y, 0.56);
     },
     [board, camera],
@@ -234,13 +245,45 @@ export function BoardCanvas() {
     const canvas = canvasRef.current;
     if (!canvas) return;
 
+    const pt = getLocalPoint(e.clientX, e.clientY);
+    if (!pt) return;
+
+    e.preventDefault();
+    canvas.setPointerCapture(e.pointerId);
+    pointersRef.current.set(e.pointerId, pt);
+
+    // 2+ fingers active -> enter pinch-zoom + 2-finger pan cleanly!
+    if (pointersRef.current.size >= 2) {
+      if (interactionRef.current.mode === 'draw' || interactionRef.current.mode === 'erase') {
+        cancelStroke();
+      }
+      if (interactionRef.current.mode === 'shape') {
+        previewPinIdsRef.current = [];
+      }
+      hoverPinRef.current = null;
+      interactionRef.current = {
+        mode: 'pinch',
+        pointerId: null,
+        lastScreenX: 0,
+        lastScreenY: 0,
+        lastPin: null,
+        shapeStartPin: null,
+        shapeCurrentPin: null,
+      };
+      setIsPanning(true);
+      scheduleRender();
+      return;
+    }
+
+    if (interactionRef.current.mode === 'pinch-cooldown') {
+      return;
+    }
+
     const isMiddle = e.button === 1;
     const isRight = e.button === 2;
     const isLeft = e.button === 0;
 
-    if (isMiddle || (isLeft && spacePressed)) {
-      e.preventDefault();
-      canvas.setPointerCapture(e.pointerId);
+    if (isMiddle || (isLeft && (spacePressed || tool === 'pan'))) {
       interactionRef.current = {
         mode: 'pan',
         pointerId: e.pointerId,
@@ -256,11 +299,23 @@ export function BoardCanvas() {
 
     if (!isLeft && !isRight) return;
 
-    const pin = getPinAtClientPoint(e.clientX, e.clientY);
-    if (!pin) return;
-
-    e.preventDefault();
-    canvas.setPointerCapture(e.pointerId);
+    const pin = getPinAtLocalPoint(pt);
+    if (!pin) {
+      // Touching empty craft-mat area outside the pegboard pans naturally!
+      if (e.pointerType === 'touch') {
+        interactionRef.current = {
+          mode: 'pan',
+          pointerId: e.pointerId,
+          lastScreenX: e.clientX,
+          lastScreenY: e.clientY,
+          lastPin: null,
+          shapeStartPin: null,
+          shapeCurrentPin: null,
+        };
+        setIsPanning(true);
+      }
+      return;
+    }
 
     if (isRight || tool === 'eraser') {
       beginStroke();
@@ -320,6 +375,32 @@ export function BoardCanvas() {
 
   const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
     const interaction = interactionRef.current;
+    const pt = getLocalPoint(e.clientX, e.clientY);
+    if (!pt) return;
+
+    // Multi-touch pinch + 2-finger pan
+    if (interaction.mode === 'pinch' && pointersRef.current.has(e.pointerId)) {
+      const entries = Array.from(pointersRef.current.entries());
+      if (entries.length >= 2) {
+        const [idA, prevA] = entries[0];
+        const [idB, prevB] = entries[1];
+        pointersRef.current.set(e.pointerId, pt);
+        const nextA = idA === e.pointerId ? pt : prevA;
+        const nextB = idB === e.pointerId ? pt : prevB;
+        setCamera((prev) => applyPinchGesture(prev, prevA, prevB, nextA, nextB));
+      } else {
+        pointersRef.current.set(e.pointerId, pt);
+      }
+      return;
+    }
+
+    if (pointersRef.current.has(e.pointerId)) {
+      pointersRef.current.set(e.pointerId, pt);
+    }
+
+    if (interaction.mode === 'pinch-cooldown') {
+      return;
+    }
 
     if (interaction.mode === 'pan' && interaction.pointerId === e.pointerId) {
       const dx = e.clientX - interaction.lastScreenX;
@@ -334,8 +415,8 @@ export function BoardCanvas() {
       return;
     }
 
-    const pin = getPinAtClientPoint(e.clientX, e.clientY);
-    if (hoverPinRef.current?.id !== pin?.id) {
+    const pin = getPinAtLocalPoint(pt);
+    if (e.pointerType !== 'touch' && hoverPinRef.current?.id !== pin?.id) {
       hoverPinRef.current = pin;
       scheduleRender();
     }
@@ -366,8 +447,49 @@ export function BoardCanvas() {
     }
   };
 
-  const finishInteraction = (pointerId: number) => {
+  const finishInteraction = (pointerId: number, pointerType: string) => {
+    pointersRef.current.delete(pointerId);
     const interaction = interactionRef.current;
+
+    if (interaction.mode === 'pinch') {
+      if (pointersRef.current.size > 0) {
+        interaction.mode = 'pinch-cooldown';
+      } else {
+        interactionRef.current = {
+          mode: 'idle',
+          pointerId: null,
+          lastScreenX: 0,
+          lastScreenY: 0,
+          lastPin: null,
+          shapeStartPin: null,
+          shapeCurrentPin: null,
+        };
+        setIsPanning(false);
+      }
+      return;
+    }
+
+    if (interaction.mode === 'pinch-cooldown') {
+      if (pointersRef.current.size === 0) {
+        interactionRef.current = {
+          mode: 'idle',
+          pointerId: null,
+          lastScreenX: 0,
+          lastScreenY: 0,
+          lastPin: null,
+          shapeStartPin: null,
+          shapeCurrentPin: null,
+        };
+        setIsPanning(false);
+      }
+      return;
+    }
+
+    if (pointerType === 'touch' && hoverPinRef.current !== null) {
+      hoverPinRef.current = null;
+      scheduleRender();
+    }
+
     if (interaction.pointerId !== pointerId) return;
 
     if (interaction.mode === 'draw' || interaction.mode === 'erase') {
@@ -400,7 +522,7 @@ export function BoardCanvas() {
     if (canvasRef.current?.hasPointerCapture(e.pointerId)) {
       canvasRef.current.releasePointerCapture(e.pointerId);
     }
-    finishInteraction(e.pointerId);
+    finishInteraction(e.pointerId, e.pointerType);
   };
 
   const handlePointerLeave = () => {
@@ -417,7 +539,7 @@ export function BoardCanvas() {
 
   const cursorClass = isPanning
     ? 'cursor-grabbing'
-    : spacePressed
+    : spacePressed || tool === 'pan'
       ? 'cursor-grab'
       : tool === 'eyedropper'
         ? 'cursor-eyedropper'
@@ -439,12 +561,13 @@ export function BoardCanvas() {
 
       <div className="canvas-status-pill" aria-live="polite">
         <span className="status-beads">
-          <strong>{beadCount}</strong> / {totalPins} cuentas
+          <strong>{beadCount}</strong> / {totalPins}
+          <span className="status-unit"> cuentas</span>
         </span>
-        <span className="status-sep" aria-hidden="true">
+        <span className="status-sep status-dims" aria-hidden="true">
           |
         </span>
-        <span>{dimsLabel}</span>
+        <span className="status-dims">{dimsLabel}</span>
       </div>
 
       <div className="camera-controls" role="group" aria-label="Controles de zoom">

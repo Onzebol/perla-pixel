@@ -1,7 +1,7 @@
 import { hitTest, type BoardSpec, type Pin } from '../boards';
 
 export type DrawingTool =
-  'pencil' | 'eraser' | 'fill' | 'eyedropper' | 'line' | 'rectangle' | 'circle';
+  'pencil' | 'eraser' | 'fill' | 'eyedropper' | 'line' | 'rectangle' | 'circle' | 'pan';
 
 export type SymmetryMode = 'none' | 'horizontal' | 'vertical' | 'quad';
 

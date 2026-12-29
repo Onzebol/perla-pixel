@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createBoard } from '../domain/boards';
 import {
+  applyPinchGesture,
   fitBoardToViewport,
   MAX_CAMERA_SCALE,
   MIN_CAMERA_SCALE,
@@ -44,5 +45,22 @@ describe('canvas/camera', () => {
 
     expect(zoomCameraAtPoint(initial, cursorX, cursorY, 100).scale).toBe(MAX_CAMERA_SCALE);
     expect(zoomCameraAtPoint(initial, cursorX, cursorY, 0.001).scale).toBe(MIN_CAMERA_SCALE);
+  });
+
+  it('aplica pellizco (pinch-zoom) y arrastre simultáneo con dos dedos sin deriva', () => {
+    const initial = { offsetX: 100, offsetY: 100, scale: 20 };
+    const prevA = { x: 150, y: 200 };
+    const prevB = { x: 250, y: 200 };
+    // Mismo centro desplazado (+30, -20) y distancia duplicada (100 -> 200)
+    const nextA = { x: 130, y: 180 };
+    const nextB = { x: 330, y: 180 };
+
+    const prevMidWorld = screenToWorld(initial, 200, 200);
+    const updated = applyPinchGesture(initial, prevA, prevB, nextA, nextB);
+
+    expect(updated.scale).toBeCloseTo(40, 10);
+    const nextMidWorld = screenToWorld(updated, 230, 180);
+    expect(nextMidWorld.x).toBeCloseTo(prevMidWorld.x, 10);
+    expect(nextMidWorld.y).toBeCloseTo(prevMidWorld.y, 10);
   });
 });

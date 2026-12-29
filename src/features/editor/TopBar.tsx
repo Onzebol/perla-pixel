@@ -1,8 +1,16 @@
+import { useEffect, useRef, useState } from 'react';
 import { BEAD_SIZE_LABELS, formatDimensionsCm, getPhysicalDimensions } from '../../domain/boards';
 import type { ViewMode } from '../../domain/drawing';
 import { useEditorStore } from '../../store';
 import { usePwaInstall } from '../pwa';
-import { GridBoardIcon, InstallAppIcon, RedoIcon, TrashIcon, UndoIcon } from './Icons';
+import {
+  GridBoardIcon,
+  InstallAppIcon,
+  RedoIcon,
+  TrashIcon,
+  UndoIcon,
+  ViewOptionsIcon,
+} from './Icons';
 
 interface TopBarProps {
   readonly onOpenBoardPicker: () => void;
@@ -29,6 +37,27 @@ export function TopBar({ onOpenBoardPicker, onRequestClear }: TopBarProps) {
   const undo = useEditorStore((s) => s.undo);
   const redo = useEditorStore((s) => s.redo);
   const { canInstall, promptInstall } = usePwaInstall();
+
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!mobileMenuOpen) return;
+    const onPointerDown = (e: PointerEvent) => {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
+        setMobileMenuOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMobileMenuOpen(false);
+    };
+    window.addEventListener('pointerdown', onPointerDown);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('pointerdown', onPointerDown);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [mobileMenuOpen]);
 
   const dimsLabel = formatDimensionsCm(getPhysicalDimensions(board, beadSize));
   const logoSrc = `${import.meta.env.BASE_URL}favicon.svg`;
@@ -94,7 +123,7 @@ export function TopBar({ onOpenBoardPicker, onRequestClear }: TopBarProps) {
             }}
           >
             <InstallAppIcon className="btn-icon" />
-            <span>Instalar</span>
+            <span className="install-label">Instalar</span>
           </button>
         )}
 
@@ -119,6 +148,46 @@ export function TopBar({ onOpenBoardPicker, onRequestClear }: TopBarProps) {
           >
             <RedoIcon className="btn-icon" />
           </button>
+        </div>
+
+        <div className="mobile-view-menu-wrap" ref={menuRef}>
+          <button
+            type="button"
+            className={`icon-action-btn mobile-view-btn ${mobileMenuOpen || showSymbols ? 'is-highlighted' : ''}`}
+            aria-label="Opciones de vista"
+            aria-expanded={mobileMenuOpen}
+            title="Opciones de vista y símbolos"
+            onClick={() => setMobileMenuOpen((v) => !v)}
+          >
+            <ViewOptionsIcon className="btn-icon" />
+          </button>
+
+          {mobileMenuOpen && (
+            <div className="mobile-view-popover" role="region" aria-label="Opciones de vista">
+              <span className="popover-label">Modo de vista</span>
+              <div className="segmented-control popover-segmented">
+                {VIEW_MODES.map((mode) => (
+                  <button
+                    key={mode.id}
+                    type="button"
+                    className={`segmented-btn ${viewMode === mode.id ? 'is-active' : ''}`}
+                    aria-pressed={viewMode === mode.id}
+                    onClick={() => setViewMode(mode.id)}
+                  >
+                    {mode.label}
+                  </button>
+                ))}
+              </div>
+              <button
+                type="button"
+                className={`pill-toggle popover-symbols-btn ${showSymbols ? 'is-active' : ''}`}
+                aria-pressed={showSymbols}
+                onClick={() => setShowSymbols(!showSymbols)}
+              >
+                {showSymbols ? 'Ocultar símbolos y códigos' : 'Mostrar símbolos y códigos'}
+              </button>
+            </div>
+          )}
         </div>
 
         <button

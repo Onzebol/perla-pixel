@@ -40,6 +40,20 @@ describe('store/editorStore', () => {
     expect(useEditorStore.getState().past).toHaveLength(0);
   });
 
+  it('permite cancelar un trazo en curso sin dejar cuentas ni ensuciar el historial (gesto pinch móvil)', () => {
+    const store = useEditorStore.getState();
+    store.paintPins(['2,2'], '08');
+    expect(useEditorStore.getState().past).toHaveLength(1);
+
+    store.beginStroke();
+    store.paintPins(['0,0'], '05');
+    expect(useEditorStore.getState().beads['0,0']).toBe('05');
+
+    store.cancelStroke();
+    expect(useEditorStore.getState().beads).toEqual({ '2,2': '08' });
+    expect(useEditorStore.getState().past).toHaveLength(1);
+  });
+
   it('aplica simetría al pintar, rellenar y dibujar formas', () => {
     useEditorStore.getState().changeBoard({ kind: 'square-small' }, 'clear');
     useEditorStore.getState().setSymmetry('horizontal');
