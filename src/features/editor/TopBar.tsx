@@ -5,6 +5,7 @@ import { useEditorStore } from '../../store';
 import { usePwaInstall } from '../pwa';
 import {
   GridBoardIcon,
+  ImageImportIcon,
   InstallAppIcon,
   RedoIcon,
   TrashIcon,
@@ -14,6 +15,7 @@ import {
 
 interface TopBarProps {
   readonly onOpenBoardPicker: () => void;
+  readonly onOpenImageImport: () => void;
   readonly onRequestClear: () => void;
 }
 
@@ -23,7 +25,7 @@ const VIEW_MODES: ReadonlyArray<{ id: ViewMode; label: string }> = [
   { id: 'flat', label: 'Plano' },
 ];
 
-export function TopBar({ onOpenBoardPicker, onRequestClear }: TopBarProps) {
+export function TopBar({ onOpenBoardPicker, onOpenImageImport, onRequestClear }: TopBarProps) {
   const board = useEditorStore((s) => s.board);
   const beadSize = useEditorStore((s) => s.beadSize);
   const beadCount = useEditorStore((s) => Object.keys(s.beads).length);
@@ -113,6 +115,16 @@ export function TopBar({ onOpenBoardPicker, onRequestClear }: TopBarProps) {
       </div>
 
       <div className="top-bar-right">
+        <button
+          type="button"
+          className="import-trigger-btn"
+          title="Importar una imagen y convertirla a abalorios"
+          onClick={onOpenImageImport}
+        >
+          <ImageImportIcon className="btn-icon" />
+          <span className="import-trigger-label">Imagen</span>
+        </button>
+
         {canInstall && (
           <button
             type="button"

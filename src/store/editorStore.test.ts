@@ -108,4 +108,15 @@ describe('store/editorStore', () => {
     expect(useEditorStore.getState().board.id).toBe('hex-small');
     expect(useEditorStore.getState().beads).toEqual({});
   });
+
+  it('carga un patrón completo con loadBeads permitiendo deshacer y rehacer', () => {
+    useEditorStore.getState().paintPins(['1,1'], '05');
+    useEditorStore.getState().loadBeads({ '3,3': '08', '4,4': '10' });
+
+    expect(useEditorStore.getState().beads).toEqual({ '3,3': '08', '4,4': '10' });
+    useEditorStore.getState().undo();
+    expect(useEditorStore.getState().beads).toEqual({ '1,1': '05' });
+    useEditorStore.getState().redo();
+    expect(useEditorStore.getState().beads).toEqual({ '3,3': '08', '4,4': '10' });
+  });
 });

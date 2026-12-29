@@ -126,4 +126,18 @@ describe('App — editor interactivo, selector de bases y paletas', () => {
     expect(usePaletteStore.getState().activePaletteId).toBe('ikea-pyssla');
     expect(useEditorStore.getState().beads['5,5']).toBe('PY04');
   });
+
+  it('abre el modal de conversión de imagen a abalorios desde la barra superior', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+
+    await user.click(screen.getByRole('button', { name: /Imagen/i }));
+    expect(
+      screen.getByRole('dialog', { name: /Convertir imagen a abalorios/i }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: /Elegir imagen del dispositivo/i }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Abrir en el editor' })).toBeDisabled();
+  });
 });
