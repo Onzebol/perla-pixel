@@ -1,0 +1,120 @@
+import { BEAD_SIZE_LABELS, formatDimensionsCm, getPhysicalDimensions } from '../../domain/boards';
+import type { ViewMode } from '../../domain/drawing';
+import { useEditorStore } from '../../store';
+import { GridBoardIcon, RedoIcon, TrashIcon, UndoIcon } from './Icons';
+
+interface TopBarProps {
+  readonly onOpenBoardPicker: () => void;
+  readonly onRequestClear: () => void;
+}
+
+const VIEW_MODES: ReadonlyArray<{ id: ViewMode; label: string }> = [
+  { id: 'realistic', label: 'Realista' },
+  { id: 'ironed', label: 'Planchado' },
+  { id: 'flat', label: 'Plano' },
+];
+
+export function TopBar({ onOpenBoardPicker, onRequestClear }: TopBarProps) {
+  const board = useEditorStore((s) => s.board);
+  const beadSize = useEditorStore((s) => s.beadSize);
+  const beadCount = useEditorStore((s) => Object.keys(s.beads).length);
+  const viewMode = useEditorStore((s) => s.viewMode);
+  const showSymbols = useEditorStore((s) => s.showSymbols);
+  const canUndo = useEditorStore((s) => s.past.length > 0);
+  const canRedo = useEditorStore((s) => s.future.length > 0);
+
+  const setViewMode = useEditorStore((s) => s.setViewMode);
+  const setShowSymbols = useEditorStore((s) => s.setShowSymbols);
+  const undo = useEditorStore((s) => s.undo);
+  const redo = useEditorStore((s) => s.redo);
+
+  const dimsLabel = formatDimensionsCm(getPhysicalDimensions(board, beadSize));
+
+  return (
+    <header className="top-bar">
+      <div className="top-bar-left">
+        <div className="brand-lockup">
+          <span className="brand-bead" aria-hidden="true" />
+          <h1 className="brand-title">Perla Pixel</h1>
+        </div>
+
+        <button
+          type="button"
+          className="board-selector-btn"
+          onClick={onOpenBoardPicker}
+          title="Cambiar tipo de base, dimensiones o tamaño de abalorio"
+        >
+          <GridBoardIcon className="btn-icon" />
+          <span className="board-selector-text">
+            <strong>{board.name}</strong>
+            <span className="board-selector-meta">
+              {BEAD_SIZE_LABELS[beadSize].name} · {dimsLabel}
+            </span>
+          </span>
+        </button>
+      </div>
+
+      <div className="top-bar-center">
+        <div className="segmented-control" role="group" aria-label="Modo de visualización">
+          {VIEW_MODES.map((mode) => (
+            <button
+              key={mode.id}
+              type="button"
+              className={`segmented-btn ${viewMode === mode.id ? 'is-active' : ''}`}
+              aria-pressed={viewMode === mode.id}
+              onClick={() => setViewMode(mode.id)}
+            >
+              {mode.label}
+            </button>
+          ))}
+        </div>
+
+        <button
+          type="button"
+          className={`pill-toggle ${showSymbols ? 'is-active' : ''}`}
+          aria-pressed={showSymbols}
+          title="Mostrar códigos y símbolos de color sobre cada cuenta"
+          onClick={() => setShowSymbols(!showSymbols)}
+        >
+          Símbolos
+        </button>
+      </div>
+
+      <div className="top-bar-right">
+        <div className="history-group" role="group" aria-label="Historial">
+          <button
+            type="button"
+            className="icon-action-btn"
+            aria-label="Deshacer"
+            title="Deshacer (Ctrl+Z)"
+            disabled={!canUndo}
+            onClick={undo}
+          >
+            <UndoIcon className="btn-icon" />
+          </button>
+          <button
+            type="button"
+            className="icon-action-btn"
+            aria-label="Rehacer"
+            title="Rehacer (Ctrl+Y)"
+            disabled={!canRedo}
+            onClick={redo}
+          >
+            <RedoIcon className="btn-icon" />
+          </button>
+        </div>
+
+        <button
+          type="button"
+          className="icon-action-btn danger-action-btn"
+          aria-label="Limpiar placa"
+          title="Limpiar placa"
+          disabled={beadCount === 0}
+          onClick={onRequestClear}
+        >
+          <TrashIcon className="btn-icon" />
+        </button>
+      </div>
+    </header>
+  );
+}

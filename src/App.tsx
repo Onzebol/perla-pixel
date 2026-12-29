@@ -1,39 +1,105 @@
+import { useEffect, useState } from 'react';
 import './App.css';
+import type { DrawingTool } from './domain/drawing';
+import { BoardPickerModal } from './features/board-picker';
+import { BoardCanvas, ConfirmDialog, EditorToolbar, PaletteDock, TopBar } from './features/editor';
+import { useEditorStore } from './store';
+
+const TOOL_SHORTCUTS: Record<string, DrawingTool> = {
+  b: 'pencil',
+  e: 'eraser',
+  g: 'fill',
+  i: 'eyedropper',
+  l: 'line',
+  r: 'rectangle',
+  c: 'circle',
+};
 
 export function App() {
-  return (
-    <main className="app-shell">
-      <header className="app-header">
-        <div className="bead-mark" aria-hidden="true" />
-        <div>
-          <h1>Perla Pixel</h1>
-          <p className="subtitle">
-            Diseñador web de patrones para abalorios termofusibles (Hama Beads, Pyssla, Perler).
-          </p>
-        </div>
-      </header>
+  const [boardPickerOpen, setBoardPickerOpen] = useState(false);
+  const [clearConfirmOpen, setClearConfirmOpen] = useState(false);
 
-      <section className="roadmap-card" aria-label="Fases planificadas">
-        <h2>Hoja de ruta</h2>
-        <ol>
-          <li>
-            <strong>Fase 1 — Bases y editor a mano:</strong> placas cuadradas, hexagonales,
-            circulares y formas especiales con herramientas de dibujo interactivas.
-          </li>
-          <li>
-            <strong>Fase 2 — Gamas de colores:</strong> paletas reales (Hama Midi, Pyssla, Perler),
-            gestión de colores disponibles en casa y contador automático de cuentas.
-          </li>
-          <li>
-            <strong>Fase 3 — Imagen a abalorios:</strong> carga, recorte, redimensionado para usar
-            menos abalorios y conversión perceptual (CIELAB) con retoque manual.
-          </li>
-          <li>
-            <strong>Fase 4 — Guardado e impresión 1:1:</strong> exportación PNG/JSON e impresión a
-            escala real en milímetros para colocar la placa transparente encima.
-          </li>
-        </ol>
-      </section>
-    </main>
+  const clearBoard = useEditorStore((s) => s.clearBoard);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target;
+      if (
+        target instanceof HTMLInputElement ||
+        target instanceof HTMLTextAreaElement ||
+        target instanceof HTMLSelectElement
+      ) {
+        return;
+      }
+
+      const mod = e.ctrlKey || e.metaKey;
+      const key = e.key.toLowerCase();
+
+      if (mod && key === 'z') {
+        e.preventDefault();
+        if (e.shiftKey) {
+          useEditorStore.getState().redo();
+        } else {
+          useEditorStore.getState().undo();
+        }
+        return;
+      }
+
+      if (mod && key === 'y') {
+        e.preventDefault();
+        useEditorStore.getState().redo();
+        return;
+      }
+
+      if (!mod && !e.altKey && !boardPickerOpen && !clearConfirmOpen) {
+        const nextTool = TOOL_SHORTCUTS[key];
+        if (nextTool) {
+          e.preventDefault();
+          useEditorStore.getState().setTool(nextTool);
+        }
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [boardPickerOpen, clearConfirmOpen]);
+
+  return (
+    <div className="app-workbench">
+      <TopBar
+        onOpenBoardPicker={() => setBoardPickerOpen(true)}
+        onRequestClear={() => setClearConfirmOpen(true)}
+      />
+
+      <main className="editor-workspace">
+        <EditorToolbar />
+        <BoardCanvas />
+        <PaletteDock />
+      </main>
+
+      <BoardPickerModal open={boardPickerOpen} onClose={() => setBoardPickerOpen(false)} />
+
+      <ConfirmDialog
+        open={clearConfirmOpen}
+        title="¿Limpiar toda la placa?"
+        message="Se quitarán todas las cuentas del diseño actual. Podrás recuperarlo con Deshacer si cambias de idea."
+        onClose={() => setClearConfirmOpen(false)}
+        actions={[
+          {
+            label: 'Cancelar',
+            variant: 'secondary',
+            onClick: () => setClearConfirmOpen(false),
+          },
+          {
+            label: 'Limpiar placa',
+            variant: 'danger',
+            onClick: () => {
+              clearBoard();
+              setClearConfirmOpen(false);
+            },
+          },
+        ]}
+      />
+    </div>
   );
 }
