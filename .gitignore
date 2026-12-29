@@ -1,5 +1,8 @@
 node_modules
 dist
 coverage
+tools/image-eval/output
+tools/image-eval/samples
+tools/image-eval/reviews.json
 *.local
 .DS_Store

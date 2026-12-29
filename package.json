@@ -13,7 +13,9 @@
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "typecheck": "tsc -b"
+    "typecheck": "tsc -b",
+    "eval:images": "node tools/image-eval/run-eval.mjs",
+    "eval:app": "node tools/image-eval/server.mjs"
   },
   "dependencies": {
     "react": "^19.3.1",
