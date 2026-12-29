@@ -9,14 +9,18 @@ import {
   type ScreenPoint,
 } from '../../canvas';
 import { formatDimensionsCm, getPhysicalDimensions, hitTest, type Pin } from '../../domain/boards';
-import { BASIC_PALETTE_MAP } from '../../domain/color';
 import {
   expandPinIdsWithSymmetry,
   getInterpolatedPinIds,
   getShapePinIds,
   getSymmetryPins,
 } from '../../domain/drawing';
-import { useEditorStore } from '../../store';
+import {
+  getActiveColorMap,
+  getEffectiveHighlightColorId,
+  useEditorStore,
+  usePaletteStore,
+} from '../../store';
 
 type InteractionMode = 'idle' | 'pan' | 'pinch' | 'pinch-cooldown' | 'draw' | 'erase' | 'shape';
 
@@ -30,6 +34,21 @@ export function BoardCanvas() {
   const viewMode = useEditorStore((s) => s.viewMode);
   const showSymbols = useEditorStore((s) => s.showSymbols);
   const activeColorId = useEditorStore((s) => s.activeColorId);
+
+  const activePaletteId = usePaletteStore((s) => s.activePaletteId);
+  const customPalettes = usePaletteStore((s) => s.customPalettes);
+  const hoveredHighlightColorId = usePaletteStore((s) => s.hoveredHighlightColorId);
+  const pinnedHighlightColorId = usePaletteStore((s) => s.pinnedHighlightColorId);
+  const clearHighlight = usePaletteStore((s) => s.clearHighlight);
+
+  const colorMap = useMemo(
+    () => getActiveColorMap({ activePaletteId, customPalettes }),
+    [activePaletteId, customPalettes],
+  );
+  const highlightedColorId = getEffectiveHighlightColorId({
+    hoveredHighlightColorId,
+    pinnedHighlightColorId,
+  });
 
   const beginStroke = useEditorStore((s) => s.beginStroke);
   const paintPins = useEditorStore((s) => s.paintPins);
@@ -172,7 +191,7 @@ export function BoardCanvas() {
 
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-    const activeColor = BASIC_PALETTE_MAP.get(activeColorId);
+    const activeColor = colorMap.get(activeColorId);
     const hoverPins =
       hoverPinRef.current && tool !== 'pan'
         ? getSymmetryPins(board, hoverPinRef.current, symmetry)
@@ -181,7 +200,7 @@ export function BoardCanvas() {
     renderBoard(ctx, {
       board,
       beads,
-      palette: BASIC_PALETTE_MAP,
+      palette: colorMap,
       camera,
       viewportWidth: viewport.width,
       viewportHeight: viewport.height,
@@ -192,8 +211,21 @@ export function BoardCanvas() {
       previewPinIds: previewPinIdsRef.current,
       previewColorHex: activeColor?.hex ?? null,
       isEraserActive: tool === 'eraser' || interactionRef.current.mode === 'erase',
+      highlightedColorId,
     });
-  }, [activeColorId, beads, board, camera, showSymbols, symmetry, tool, viewMode, viewport]);
+  }, [
+    activeColorId,
+    beads,
+    board,
+    camera,
+    colorMap,
+    highlightedColorId,
+    showSymbols,
+    symmetry,
+    tool,
+    viewMode,
+    viewport,
+  ]);
 
   const scheduleRender = useCallback(() => {
     if (rafIdRef.current !== null) return;
@@ -545,8 +577,31 @@ export function BoardCanvas() {
         ? 'cursor-eyedropper'
         : 'cursor-crosshair';
 
+  const pinnedColor = pinnedHighlightColorId ? colorMap.get(pinnedHighlightColorId) : undefined;
+  const pinnedColorCount = pinnedHighlightColorId
+    ? Object.values(beads).filter((id) => id === pinnedHighlightColorId).length
+    : 0;
+  const occupancyPercent = totalPins > 0 ? Math.round((beadCount / totalPins) * 100) : 0;
+
   return (
     <div ref={containerRef} className="canvas-stage">
+      {pinnedColor && (
+        <div className="assembly-banner" role="status" aria-live="polite">
+          <span
+            className="bead-swatch bead-swatch-sm"
+            style={{ backgroundColor: pinnedColor.hex }}
+            aria-hidden="true"
+          />
+          <span>
+            Modo montaje: <strong>{pinnedColor.name}</strong> ({pinnedColor.code}) ·{' '}
+            {pinnedColorCount} {pinnedColorCount === 1 ? 'cuenta' : 'cuentas'}
+          </span>
+          <button type="button" className="assembly-clear-btn" onClick={clearHighlight}>
+            Quitar
+          </button>
+        </div>
+      )}
+
       <canvas
         ref={canvasRef}
         className={`board-canvas ${cursorClass}`}
@@ -562,7 +617,7 @@ export function BoardCanvas() {
       <div className="canvas-status-pill" aria-live="polite">
         <span className="status-beads">
           <strong>{beadCount}</strong> / {totalPins}
-          <span className="status-unit"> cuentas</span>
+          <span className="status-unit"> cuentas ({occupancyPercent}%)</span>
         </span>
         <span className="status-sep status-dims" aria-hidden="true">
           |

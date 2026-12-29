@@ -2,11 +2,12 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { App } from './App';
-import { useEditorStore } from './store';
+import { useEditorStore, usePaletteStore } from './store';
 
-describe('App — editor interactivo y selector de bases', () => {
+describe('App — editor interactivo, selector de bases y paletas', () => {
   beforeEach(() => {
     useEditorStore.getState().resetEditor();
+    usePaletteStore.getState().resetPalettes();
   });
 
   it('muestra la cabecera, herramientas, paleta inicial y lienzo de Perla Pixel', () => {
@@ -97,5 +98,32 @@ describe('App — editor interactivo y selector de bases', () => {
     await user.click(screen.getByRole('button', { name: 'Opciones de vista' }));
     await user.click(screen.getByRole('button', { name: /Mostrar símbolos y códigos/i }));
     expect(useEditorStore.getState().showSymbols).toBe(true);
+  });
+
+  it('permite gestionar inventario, cambiar de marca con re-mapeo CIELAB y fijar resaltado en modo montaje', async () => {
+    const user = userEvent.setup();
+    useEditorStore.getState().paintPins(['5,5', '6,5'], '05'); // Rojo Hama
+
+    render(<App />);
+
+    // Resaltar Rojo en modo montaje desde el contador
+    await user.click(screen.getByRole('button', { name: /Resaltar Rojo en el lienzo/i }));
+    expect(usePaletteStore.getState().pinnedHighlightColorId).toBe('05');
+    expect(screen.getByText(/Modo montaje:/i)).toBeInTheDocument();
+
+    // Abrir gestor de paletas y cambiar a IKEA Pyssla re-mapeando el diseño actual
+    await user.click(screen.getByRole('button', { name: /Hama Midi/i }));
+    await user.click(screen.getByRole('tab', { name: 'Marcas y paletas' }));
+
+    const pysslaUseButtons = screen.getAllByRole('button', { name: 'Usar' });
+    await user.click(pysslaUseButtons[0]); // IKEA Pyssla
+
+    expect(
+      screen.getByRole('alertdialog', { name: /Confirmar cambio de paleta/i }),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /Re-mapear al color más parecido/i }));
+
+    expect(usePaletteStore.getState().activePaletteId).toBe('ikea-pyssla');
+    expect(useEditorStore.getState().beads['5,5']).toBe('PY04');
   });
 });

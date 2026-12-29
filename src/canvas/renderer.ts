@@ -17,6 +17,8 @@ export interface RenderBoardOptions {
   readonly previewPinIds?: readonly string[];
   readonly previewColorHex?: string | null;
   readonly isEraserActive?: boolean;
+  /** Cuando está activo (modo montaje), destaca este color y atenúa el resto. */
+  readonly highlightedColorId?: string | null;
 }
 
 const BOARD_BASE_FILL = '#FBFDFE';
@@ -306,16 +308,25 @@ function drawPaintedBead(
     }
 
     // Outer bead body
+    ctx.save();
+    if (color.finish === 'translucent') {
+      ctx.globalAlpha *= 0.82;
+    }
     ctx.beginPath();
     ctx.arc(sx, sy, outerR, 0, Math.PI * 2);
     ctx.fillStyle = color.hex;
     ctx.fill();
 
     if (scale >= 12) {
-      // Top-left plastic highlight arc
+      // Top-left plastic highlight arc (brighter for pearl/glow finishes)
       ctx.beginPath();
       ctx.arc(sx, sy, outerR * 0.72, Math.PI * 1.05, Math.PI * 1.82);
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.34)';
+      ctx.strokeStyle =
+        color.finish === 'pearl'
+          ? 'rgba(255, 255, 255, 0.58)'
+          : color.finish === 'glow'
+            ? 'rgba(255, 255, 240, 0.55)'
+            : 'rgba(255, 255, 255, 0.34)';
       ctx.lineWidth = Math.max(1, scale * 0.09);
       ctx.lineCap = 'round';
       ctx.stroke();
@@ -331,10 +342,12 @@ function drawPaintedBead(
       // Subtle outer contour so white beads remain crisp against white pegboard
       ctx.beginPath();
       ctx.arc(sx, sy, outerR, 0, Math.PI * 2);
-      ctx.strokeStyle = 'rgba(15, 23, 42, 0.18)';
+      ctx.strokeStyle =
+        color.finish === 'glow' ? 'rgba(132, 204, 22, 0.45)' : 'rgba(15, 23, 42, 0.18)';
       ctx.lineWidth = Math.max(0.75, scale * 0.025);
       ctx.stroke();
     }
+    ctx.restore();
 
     // Center hole showing pegboard backing
     if (scale >= 8) {
@@ -390,6 +403,7 @@ export function renderBoard(ctx: CanvasRenderingContext2D, options: RenderBoardO
     previewPinIds = [],
     previewColorHex = null,
     isEraserActive = false,
+    highlightedColorId = null,
   } = options;
 
   ctx.clearRect(0, 0, viewportWidth, viewportHeight);
@@ -420,9 +434,35 @@ export function renderBoard(ctx: CanvasRenderingContext2D, options: RenderBoardO
     const color = colorId ? palette.get(colorId) : undefined;
 
     if (color) {
-      drawPaintedBead(ctx, sx, sy, scale, color, viewMode, showSymbols, isRectangularGrid);
+      const isDimmed = highlightedColorId !== null && colorId !== highlightedColorId;
+      const isHighlighted = highlightedColorId !== null && colorId === highlightedColorId;
+
+      if (isDimmed) {
+        ctx.save();
+        ctx.globalAlpha = 0.16;
+        drawPaintedBead(ctx, sx, sy, scale, color, viewMode, false, isRectangularGrid);
+        ctx.restore();
+      } else {
+        drawPaintedBead(ctx, sx, sy, scale, color, viewMode, showSymbols, isRectangularGrid);
+        if (isHighlighted && scale >= 8) {
+          ctx.save();
+          ctx.beginPath();
+          ctx.arc(sx, sy, Math.max(2.5, scale * 0.5), 0, Math.PI * 2);
+          ctx.strokeStyle = '#0F766E';
+          ctx.lineWidth = Math.max(1.5, scale * 0.075);
+          ctx.stroke();
+          ctx.restore();
+        }
+      }
     } else {
-      drawEmptyPin(ctx, sx, sy, scale, viewMode, isRectangularGrid);
+      if (highlightedColorId !== null) {
+        ctx.save();
+        ctx.globalAlpha = 0.45;
+        drawEmptyPin(ctx, sx, sy, scale, viewMode, isRectangularGrid);
+        ctx.restore();
+      } else {
+        drawEmptyPin(ctx, sx, sy, scale, viewMode, isRectangularGrid);
+      }
     }
   }
 

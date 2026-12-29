@@ -1,30 +1,90 @@
 import { useMemo, useState } from 'react';
-import { BASIC_PALETTE, BASIC_PALETTE_MAP } from '../../domain/color';
-import { useEditorStore } from '../../store';
+import { BEAD_FINISH_LABELS } from '../../domain/color';
+import {
+  getActiveColorMap,
+  getActivePalette,
+  getAvailableColorIdSet,
+  useEditorStore,
+  usePaletteStore,
+} from '../../store';
 
-export function PaletteDock() {
+interface PaletteDockProps {
+  readonly onOpenPaletteManager: (tab?: 'brands' | 'inventory' | 'custom') => void;
+}
+
+type CountSortMode = 'count' | 'code';
+
+export function PaletteDock({ onOpenPaletteManager }: PaletteDockProps) {
+  const board = useEditorStore((s) => s.board);
   const activeColorId = useEditorStore((s) => s.activeColorId);
   const beads = useEditorStore((s) => s.beads);
   const tool = useEditorStore((s) => s.tool);
   const setActiveColor = useEditorStore((s) => s.setActiveColor);
   const setTool = useEditorStore((s) => s.setTool);
 
+  const activePaletteId = usePaletteStore((s) => s.activePaletteId);
+  const customPalettes = usePaletteStore((s) => s.customPalettes);
+  const availableColorsByPalette = usePaletteStore((s) => s.availableColorsByPalette);
+  const onlyAvailableFilter = usePaletteStore((s) => s.onlyAvailableFilter);
+  const pinnedHighlightColorId = usePaletteStore((s) => s.pinnedHighlightColorId);
+
+  const setOnlyAvailableFilter = usePaletteStore((s) => s.setOnlyAvailableFilter);
+  const setHoveredHighlightColor = usePaletteStore((s) => s.setHoveredHighlightColor);
+  const togglePinnedHighlightColor = usePaletteStore((s) => s.togglePinnedHighlightColor);
+
+  const [search, setSearch] = useState('');
+  const [sortBy, setSortBy] = useState<CountSortMode>('count');
   const [mobileCountsOpen, setMobileCountsOpen] = useState(false);
 
-  const activeColor = BASIC_PALETTE_MAP.get(activeColorId) ?? BASIC_PALETTE[0];
+  const activePalette = useMemo(
+    () => getActivePalette({ activePaletteId, customPalettes }),
+    [activePaletteId, customPalettes],
+  );
+  const colorMap = useMemo(
+    () => getActiveColorMap({ activePaletteId, customPalettes }),
+    [activePaletteId, customPalettes],
+  );
+  const availableSet = useMemo(
+    () => getAvailableColorIdSet({ availableColorsByPalette }, activePalette),
+    [availableColorsByPalette, activePalette],
+  );
+
+  const visibleColors = useMemo(() => {
+    const baseList = onlyAvailableFilter
+      ? activePalette.colors.filter((c) => availableSet.has(c.id))
+      : activePalette.colors;
+
+    const q = search.trim().toLowerCase();
+    if (!q) return baseList;
+    return baseList.filter(
+      (c) => c.name.toLowerCase().includes(q) || c.code.toLowerCase().includes(q),
+    );
+  }, [activePalette.colors, availableSet, onlyAvailableFilter, search]);
+
+  const activeColor = colorMap.get(activeColorId) ?? activePalette.colors[0];
 
   const colorCounts = useMemo(() => {
     const counts = new Map<string, number>();
     for (const colorId of Object.values(beads)) {
       counts.set(colorId, (counts.get(colorId) ?? 0) + 1);
     }
-    return Array.from(counts.entries())
-      .map(([id, count]) => ({ color: BASIC_PALETTE_MAP.get(id), count }))
+    const entries = Array.from(counts.entries())
+      .map(([id, count]) => ({ color: colorMap.get(id), count }))
       .filter((entry): entry is { color: NonNullable<typeof entry.color>; count: number } =>
         Boolean(entry.color),
-      )
-      .sort((a, b) => b.count - a.count);
-  }, [beads]);
+      );
+
+    if (sortBy === 'code') {
+      return entries.sort((a, b) =>
+        a.color.code.localeCompare(b.color.code, 'es', { numeric: true }),
+      );
+    }
+    return entries.sort((a, b) => b.count - a.count);
+  }, [beads, colorMap, sortBy]);
+
+  const totalBeads = Object.keys(beads).length;
+  const occupancyPercent =
+    board.pins.length > 0 ? Math.round((totalBeads / board.pins.length) * 100) : 0;
 
   const handleSelectColor = (colorId: string) => {
     setActiveColor(colorId);
@@ -34,51 +94,128 @@ export function PaletteDock() {
   };
 
   return (
-    <aside className="palette-dock" aria-label="Paleta de colores">
-      <div className="active-color-banner">
-        <span
-          className="bead-swatch bead-swatch-lg"
-          style={{ backgroundColor: activeColor.hex }}
-          aria-hidden="true"
-        />
-        <div className="active-color-meta">
-          <strong>{activeColor.name}</strong>
-          <span>
-            Código {activeColor.code} · Símbolo {activeColor.symbol}
+    <aside className="palette-dock" aria-label="Paleta de colores y contador">
+      <div className="palette-brand-row">
+        <button
+          type="button"
+          className="palette-manage-btn"
+          onClick={() => onOpenPaletteManager('inventory')}
+          title="Cambiar marca, gestionar colores disponibles en casa o crear paletas"
+        >
+          <span className="palette-manage-name">{activePalette.name}</span>
+          <span className="palette-manage-meta">
+            {availableSet.size}/{activePalette.colors.length} · Gestionar
           </span>
+        </button>
+      </div>
+
+      {activeColor && (
+        <div className="active-color-banner">
+          <span
+            className="bead-swatch bead-swatch-lg"
+            style={{ backgroundColor: activeColor.hex }}
+            aria-hidden="true"
+          />
+          <div className="active-color-meta">
+            <strong>{activeColor.name}</strong>
+            <span>
+              Cód. {activeColor.code} · {BEAD_FINISH_LABELS[activeColor.finish]}
+            </span>
+          </div>
         </div>
+      )}
+
+      <div className="palette-filter-row">
+        <div
+          className="segmented-control palette-scope-toggle"
+          role="group"
+          aria-label="Filtro de colores"
+        >
+          <button
+            type="button"
+            className={`segmented-btn ${onlyAvailableFilter ? 'is-active' : ''}`}
+            aria-pressed={onlyAvailableFilter}
+            onClick={() => setOnlyAvailableFilter(true)}
+          >
+            Mis colores ({availableSet.size})
+          </button>
+          <button
+            type="button"
+            className={`segmented-btn ${!onlyAvailableFilter ? 'is-active' : ''}`}
+            aria-pressed={!onlyAvailableFilter}
+            onClick={() => setOnlyAvailableFilter(false)}
+          >
+            Todos ({activePalette.colors.length})
+          </button>
+        </div>
+        <input
+          type="search"
+          className="palette-search-input"
+          placeholder="Buscar color o código..."
+          aria-label="Buscar color por nombre o código"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+        />
       </div>
 
       <div className="palette-section palette-swatches-section">
-        <span className="section-label">Paleta clásica</span>
-        <div className="swatch-grid" role="listbox" aria-label="Colores disponibles">
-          {BASIC_PALETTE.map((color) => {
-            const isSelected = color.id === activeColorId;
-            return (
-              <button
-                key={color.id}
-                type="button"
-                role="option"
-                aria-selected={isSelected}
-                aria-label={`${color.name} (código ${color.code})`}
-                title={`${color.name} · ${color.code}`}
-                className={`swatch-btn ${isSelected ? 'is-selected' : ''}`}
-                onClick={() => handleSelectColor(color.id)}
-              >
-                <span className="bead-swatch" style={{ backgroundColor: color.hex }} />
-              </button>
-            );
-          })}
-        </div>
+        <button
+          type="button"
+          className="mobile-palette-gear"
+          aria-label="Gestionar mis colores y marcas"
+          title="Gestionar mis colores y marcas"
+          onClick={() => onOpenPaletteManager('inventory')}
+        >
+          ⚙
+        </button>
+
+        {visibleColors.length === 0 ? (
+          <div className="empty-palette-box">
+            <p className="empty-hint">No hay colores con este filtro.</p>
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={() => {
+                setSearch('');
+                setOnlyAvailableFilter(false);
+              }}
+            >
+              Ver todos
+            </button>
+          </div>
+        ) : (
+          <div className="swatch-grid" role="listbox" aria-label="Colores disponibles">
+            {visibleColors.map((color) => {
+              const isSelected = color.id === activeColorId;
+              return (
+                <button
+                  key={color.id}
+                  type="button"
+                  role="option"
+                  aria-selected={isSelected}
+                  aria-label={`${color.name} (código ${color.code})`}
+                  title={`${color.name} · ${color.code}${color.finish !== 'solid' ? ` (${BEAD_FINISH_LABELS[color.finish]})` : ''}`}
+                  className={`swatch-btn ${isSelected ? 'is-selected' : ''}`}
+                  onClick={() => handleSelectColor(color.id)}
+                >
+                  <span
+                    className={`bead-swatch bead-finish-${color.finish}`}
+                    style={{ backgroundColor: color.hex }}
+                  />
+                </button>
+              );
+            })}
+          </div>
+        )}
 
         <button
           type="button"
-          className={`mobile-counts-trigger ${mobileCountsOpen ? 'is-active' : ''}`}
+          className={`mobile-counts-trigger ${mobileCountsOpen || pinnedHighlightColorId ? 'is-active' : ''}`}
           aria-expanded={mobileCountsOpen}
           aria-label="Ver recuento de cuentas por color"
           onClick={() => setMobileCountsOpen((v) => !v)}
         >
-          {colorCounts.length > 0 ? `${colorCounts.length} col.` : '0 col.'}
+          {colorCounts.length} col.
         </button>
       </div>
 
@@ -86,47 +223,88 @@ export function PaletteDock() {
         className={`palette-section used-colors-section ${mobileCountsOpen ? 'is-mobile-open' : ''}`}
       >
         <div className="used-colors-header">
-          <span className="section-label">Cuentas en la placa</span>
-          <button
-            type="button"
-            className="mobile-counts-close"
-            aria-label="Cerrar recuento"
-            onClick={() => setMobileCountsOpen(false)}
-          >
-            ✕
-          </button>
+          <div className="used-colors-title">
+            <span className="section-label">Contador ({totalBeads})</span>
+            <span className="occupancy-badge">{occupancyPercent}% placa</span>
+          </div>
+          <div className="used-colors-controls">
+            {colorCounts.length > 1 && (
+              <button
+                type="button"
+                className="sort-pill-btn"
+                title="Cambiar orden del contador"
+                onClick={() => setSortBy((prev) => (prev === 'count' ? 'code' : 'count'))}
+              >
+                {sortBy === 'count' ? 'Por cant.' : 'Por cód.'}
+              </button>
+            )}
+            <button
+              type="button"
+              className="mobile-counts-close"
+              aria-label="Cerrar recuento"
+              onClick={() => setMobileCountsOpen(false)}
+            >
+              ✕
+            </button>
+          </div>
         </div>
+
         {colorCounts.length === 0 ? (
-          <p className="empty-hint">Toca o arrastra sobre los pivotes para empezar tu diseño.</p>
+          <p className="empty-hint">
+            Toca o arrastra sobre los pivotes para empezar. Luego pulsa un color aquí para
+            resaltarlo al montar.
+          </p>
         ) : (
-          <ul className="used-color-list">
-            {colorCounts.map(({ color, count }) => (
-              <li key={color.id}>
-                <button
-                  type="button"
-                  className="used-color-row"
-                  onClick={() => {
-                    handleSelectColor(color.id);
-                    setMobileCountsOpen(false);
-                  }}
+          <ul className="used-color-list" onMouseLeave={() => setHoveredHighlightColor(null)}>
+            {colorCounts.map(({ color, count }) => {
+              const isPinned = pinnedHighlightColorId === color.id;
+              return (
+                <li
+                  key={color.id}
+                  className={`used-color-item ${isPinned ? 'is-pinned' : ''}`}
+                  onMouseEnter={() => setHoveredHighlightColor(color.id)}
                 >
-                  <span
-                    className="bead-swatch bead-swatch-sm"
-                    style={{ backgroundColor: color.hex }}
-                    aria-hidden="true"
-                  />
-                  <span className="used-color-name">{color.name}</span>
-                  <span className="used-color-count">{count}</span>
-                </button>
-              </li>
-            ))}
+                  <button
+                    type="button"
+                    className="used-color-row"
+                    title="Seleccionar este color para dibujar"
+                    onClick={() => {
+                      handleSelectColor(color.id);
+                      setMobileCountsOpen(false);
+                    }}
+                  >
+                    <span
+                      className="bead-swatch bead-swatch-sm"
+                      style={{ backgroundColor: color.hex }}
+                      aria-hidden="true"
+                    />
+                    <span className="used-color-code">{color.code}</span>
+                    <span className="used-color-name">{color.name}</span>
+                    <span className="used-color-count">{count}</span>
+                  </button>
+                  <button
+                    type="button"
+                    className={`highlight-pin-btn ${isPinned ? 'is-active' : ''}`}
+                    aria-pressed={isPinned}
+                    aria-label={
+                      isPinned
+                        ? `Dejar de resaltar ${color.name}`
+                        : `Resaltar ${color.name} en el lienzo`
+                    }
+                    title={isPinned ? 'Quitar resaltado' : 'Modo montaje: resaltar en el lienzo'}
+                    onClick={() => {
+                      togglePinnedHighlightColor(color.id);
+                      setMobileCountsOpen(false);
+                    }}
+                  >
+                    ◎
+                  </button>
+                </li>
+              );
+            })}
           </ul>
         )}
       </div>
-
-      <p className="shortcut-hint">
-        Clic derecho para borrar · Espacio + arrastrar para mover el lienzo
-      </p>
     </aside>
   );
 }

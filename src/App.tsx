@@ -3,6 +3,7 @@ import './App.css';
 import type { DrawingTool } from './domain/drawing';
 import { BoardPickerModal } from './features/board-picker';
 import { BoardCanvas, ConfirmDialog, EditorToolbar, PaletteDock, TopBar } from './features/editor';
+import { PaletteManagerModal } from './features/palette';
 import { PwaUpdateToast } from './features/pwa';
 import { useEditorStore } from './store';
 
@@ -19,6 +20,9 @@ const TOOL_SHORTCUTS: Record<string, DrawingTool> = {
 
 export function App() {
   const [boardPickerOpen, setBoardPickerOpen] = useState(false);
+  const [paletteManagerTab, setPaletteManagerTab] = useState<
+    'brands' | 'inventory' | 'custom' | null
+  >(null);
   const [clearConfirmOpen, setClearConfirmOpen] = useState(false);
 
   const clearBoard = useEditorStore((s) => s.clearBoard);
@@ -53,7 +57,7 @@ export function App() {
         return;
       }
 
-      if (!mod && !e.altKey && !boardPickerOpen && !clearConfirmOpen) {
+      if (!mod && !e.altKey && !boardPickerOpen && !clearConfirmOpen && !paletteManagerTab) {
         const nextTool = TOOL_SHORTCUTS[key];
         if (nextTool) {
           e.preventDefault();
@@ -64,7 +68,7 @@ export function App() {
 
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [boardPickerOpen, clearConfirmOpen]);
+  }, [boardPickerOpen, clearConfirmOpen, paletteManagerTab]);
 
   return (
     <div className="app-workbench">
@@ -76,10 +80,16 @@ export function App() {
       <main className="editor-workspace">
         <EditorToolbar />
         <BoardCanvas />
-        <PaletteDock />
+        <PaletteDock onOpenPaletteManager={(tab = 'inventory') => setPaletteManagerTab(tab)} />
       </main>
 
       <BoardPickerModal open={boardPickerOpen} onClose={() => setBoardPickerOpen(false)} />
+
+      <PaletteManagerModal
+        open={paletteManagerTab !== null}
+        initialTab={paletteManagerTab ?? 'inventory'}
+        onClose={() => setPaletteManagerTab(null)}
+      />
 
       <ConfirmDialog
         open={clearConfirmOpen}
