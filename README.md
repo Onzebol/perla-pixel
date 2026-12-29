@@ -28,7 +28,7 @@ Aplicación web 100 % cliente (**PWA instalable**) para diseñar patrones de **a
   - Carga imagen desde archivo local, **pegando del portapapeles (`Ctrl+V` o botón)** o mediante URL, con **guardado local automático** para continuar otro día.
   - Arrastrar para posicionar, **zoom fino (10 % – 2000 %, pasos ±1 % / ±5 %, rueda suave y pellizco)**, **rotación fina (−180° a +180°, ±1°, ±90°, 0° y gesto con 2 dedos)**, opacidad, volteo horizontal, atajo rápido **`T`** para mostrar/ocultar el calco y **cuentagotas inteligente CIELAB** sobre la imagen de fondo.
 - **Plantillas de ejemplo, guardado, compartición sin servidor e impresión 1:1:**
-  - **8 plantillas de ejemplo** listas para abrir o modificar desde _Proyectos_, autoguardado automático (IndexedDB + copia síncrona en `localStorage`), galería local y archivos `.perlapixel`.
+  - **35 plantillas de ejemplo** (cubriendo todas las bases de la app, con filtro rápido **`★ Mis placas`**) listas para abrir o modificar desde _Proyectos_, autoguardado automático (IndexedDB + copia síncrona en `localStorage`), galería local y archivos `.perlapixel`.
   - **Enlaces compartibles autocontenidos** (`#p=1.<base64url>` con compresión RLE, sin base de datos) y tarjeta con vista previa lista para **WhatsApp** (abre la PWA si está instalada).
   - Exportación a **PNG de alta resolución** con leyenda y **plantilla imprimible A4 a escala física real 1:1 en milímetros** con regla de calibración de 5 cm y división multi-hoja.
 

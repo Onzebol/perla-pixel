@@ -115,10 +115,17 @@ export function BoardCanvas({ onOpenTracingModal }: BoardCanvasProps) {
     () => getActiveColorMap({ activePaletteId, customPalettes }),
     [activePaletteId, customPalettes],
   );
-  const highlightedColorId = getEffectiveHighlightColorId({
+  const rawHighlightedColorId = getEffectiveHighlightColorId({
     hoveredHighlightColorId,
     pinnedHighlightColorId,
   });
+  const highlightedColorId = useMemo(() => {
+    if (!rawHighlightedColorId) return null;
+    for (const colorId of Object.values(beads)) {
+      if (colorId === rawHighlightedColorId) return rawHighlightedColorId;
+    }
+    return null;
+  }, [beads, rawHighlightedColorId]);
 
   const connectivity = useMemo(() => analyzeBeadConnectivity(board, beads), [board, beads]);
   const warningPinIdsSet = useMemo(() => {

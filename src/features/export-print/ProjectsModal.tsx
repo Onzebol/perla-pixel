@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { triggerFileDownload } from '../../canvas';
-import { createBoard } from '../../domain/boards';
+import { createBoard, isOwnedBoardKind, type BoardConfig } from '../../domain/boards';
 import { BUILTIN_PALETTES_MAP } from '../../domain/color';
 import {
   parseProjectFile,
@@ -49,6 +49,54 @@ function ProjectThumbnail({ project }: { readonly project: PerlaPixelProject }) 
   );
 }
 
+type TemplateFilter =
+  | 'all'
+  | 'mine'
+  | 'square'
+  | 'circle'
+  | 'hex'
+  | 'heart'
+  | 'star'
+  | 'flower'
+  | 'cat'
+  | 'bunny'
+  | 'pony';
+
+const TEMPLATE_FILTERS: ReadonlyArray<{ id: TemplateFilter; label: string }> = [
+  { id: 'all', label: 'Todas' },
+  { id: 'mine', label: '★ Mis placas' },
+  { id: 'square', label: 'Cuadradas' },
+  { id: 'circle', label: 'Circulares' },
+  { id: 'hex', label: 'Hexagonales' },
+  { id: 'heart', label: 'Corazón' },
+  { id: 'star', label: 'Estrella' },
+  { id: 'flower', label: 'Flor' },
+  { id: 'cat', label: 'Gato' },
+  { id: 'bunny', label: 'Conejo' },
+  { id: 'pony', label: 'Poni / Caballo' },
+];
+
+function matchesTemplateFilter(kind: BoardConfig['kind'], filter: TemplateFilter): boolean {
+  switch (filter) {
+    case 'all':
+      return true;
+    case 'mine':
+      return isOwnedBoardKind(kind);
+    case 'square':
+      return kind.startsWith('square');
+    case 'circle':
+      return kind.startsWith('circle');
+    case 'hex':
+      return kind.startsWith('hex');
+    case 'heart':
+      return kind.startsWith('heart');
+    case 'star':
+      return kind.startsWith('star');
+    default:
+      return kind === filter;
+  }
+}
+
 export function ProjectsModal({ open, onClose }: ProjectsModalProps) {
   if (!open) return null;
   return <ProjectsDialog onClose={onClose} />;
@@ -84,6 +132,7 @@ function ProjectsDialog({ onClose }: { readonly onClose: () => void }) {
   );
 
   const [activeTab, setActiveTab] = useState<'saved' | 'templates'>('saved');
+  const [templateFilter, setTemplateFilter] = useState<TemplateFilter>('all');
   const [nameDraft, setNameDraft] = useState(currentProjectName);
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renamingText, setRenamingText] = useState('');
@@ -210,6 +259,24 @@ function ProjectsDialog({ onClose }: { readonly onClose: () => void }) {
     onClose();
   };
 
+  const filteredTemplates = useMemo(
+    () =>
+      STARTER_TEMPLATES.filter((tpl) =>
+        matchesTemplateFilter(tpl.boardConfig.kind, templateFilter),
+      ),
+    [templateFilter],
+  );
+
+  const boardNamesByKind = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const tpl of STARTER_TEMPLATES) {
+      if (!map.has(tpl.boardConfig.kind)) {
+        map.set(tpl.boardConfig.kind, createBoard(tpl.boardConfig).name);
+      }
+    }
+    return map;
+  }, []);
+
   return (
     <div
       className="modal-backdrop"
@@ -294,12 +361,36 @@ function ProjectsDialog({ onClose }: { readonly onClose: () => void }) {
         {activeTab === 'templates' ? (
           <div className="projects-gallery-section">
             <span className="section-label">
-              Plantillas listas para abrir, editar o montar con tu maletín
+              Plantillas listas para abrir, editar o montar con tu maletín (
+              {filteredTemplates.length})
             </span>
+            <div
+              className="template-filter-bar"
+              role="group"
+              aria-label="Filtrar plantillas por placa"
+            >
+              {TEMPLATE_FILTERS.map((f) => {
+                const count = STARTER_TEMPLATES.filter((t) =>
+                  matchesTemplateFilter(t.boardConfig.kind, f.id),
+                ).length;
+                return (
+                  <button
+                    key={f.id}
+                    type="button"
+                    aria-pressed={templateFilter === f.id}
+                    className={`template-filter-chip ${f.id === 'mine' ? 'is-mine-tab' : ''} ${templateFilter === f.id ? 'is-active' : ''}`}
+                    onClick={() => setTemplateFilter(f.id)}
+                  >
+                    {f.label} ({count})
+                  </button>
+                );
+              })}
+            </div>
             <div className="projects-grid">
-              {STARTER_TEMPLATES.map((tpl) => {
+              {filteredTemplates.map((tpl) => {
                 const count = Object.keys(tpl.beads).length;
-                const boardName = createBoard(tpl.boardConfig).name;
+                const boardName = boardNamesByKind.get(tpl.boardConfig.kind) ?? '';
+                const isOwned = isOwnedBoardKind(tpl.boardConfig.kind);
                 const fakeProject: PerlaPixelProject = {
                   id: tpl.id,
                   name: tpl.name,
@@ -311,12 +402,25 @@ function ProjectsDialog({ onClose }: { readonly onClose: () => void }) {
                   beads: tpl.beads,
                 };
                 return (
-                  <article key={tpl.id} className="project-card">
+                  <article
+                    key={tpl.id}
+                    className={`project-card ${isOwned ? 'is-owned-template' : ''}`}
+                  >
                     <ProjectThumbnail project={fakeProject} />
                     <div className="project-card-info">
                       <strong>{tpl.name}</strong>
                       <span className="project-card-meta">
-                        {tpl.category} · {count} cuentas · {boardName}
+                        {tpl.category} · {count} cuentas ·{' '}
+                        {isOwned && (
+                          <span
+                            className="board-owned-inline-star"
+                            title="Tu placa real"
+                            aria-label="Tu placa real"
+                          >
+                            ★
+                          </span>
+                        )}
+                        {boardName}
                       </span>
                       <div className="project-card-actions">
                         <button

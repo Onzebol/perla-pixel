@@ -273,7 +273,10 @@ export function PaletteDock({ onOpenPaletteManager }: PaletteDockProps) {
               type="button"
               className="mobile-counts-close"
               aria-label="Cerrar recuento"
-              onClick={() => setMobileCountsOpen(false)}
+              onClick={() => {
+                setHoveredHighlightColor(null);
+                setMobileCountsOpen(false);
+              }}
             >
               ✕
             </button>
@@ -303,7 +306,14 @@ export function PaletteDock({ onOpenPaletteManager }: PaletteDockProps) {
             resaltarlo al montar.
           </p>
         ) : (
-          <ul className="used-color-list" onMouseLeave={() => setHoveredHighlightColor(null)}>
+          <ul
+            className="used-color-list"
+            onPointerLeave={(e) => {
+              if (e.pointerType === 'mouse') {
+                setHoveredHighlightColor(null);
+              }
+            }}
+          >
             {colorCounts.map(({ color, count }) => {
               const isPinned = pinnedHighlightColorId === color.id;
               const isCompleted = completedSet.has(color.id);
@@ -311,7 +321,11 @@ export function PaletteDock({ onOpenPaletteManager }: PaletteDockProps) {
                 <li
                   key={color.id}
                   className={`used-color-item ${isPinned ? 'is-pinned' : ''} ${isCompleted ? 'is-completed' : ''}`}
-                  onMouseEnter={() => setHoveredHighlightColor(color.id)}
+                  onPointerEnter={(e) => {
+                    if (e.pointerType === 'mouse') {
+                      setHoveredHighlightColor(color.id);
+                    }
+                  }}
                 >
                   <button
                     type="button"
@@ -351,7 +365,13 @@ export function PaletteDock({ onOpenPaletteManager }: PaletteDockProps) {
                       className="swap-color-btn"
                       aria-label={`Sustituir ${color.name} por ${activeColor.name}`}
                       title={`Cambiar las ${count} cuentas de ${color.name} por ${activeColor.name}`}
-                      onClick={() => replaceColor(color.id, activeColor.id)}
+                      onClick={() => {
+                        replaceColor(color.id, activeColor.id);
+                        setHoveredHighlightColor(null);
+                        if (pinnedHighlightColorId === color.id) {
+                          setPinnedHighlightColor(null);
+                        }
+                      }}
                     >
                       ⇄
                     </button>

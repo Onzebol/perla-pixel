@@ -304,9 +304,13 @@ describe('App — editor interactivo, selector de bases y paletas', () => {
 
     render(<App />);
 
-    // Sustituir todas las cuentas rojas por azul en 1 clic
+    // Sustituir todas las cuentas rojas por azul en 1 clic sin dejar atascado el resaltado del color anterior
+    usePaletteStore.getState().setHoveredHighlightColor('05');
+    usePaletteStore.getState().setPinnedHighlightColor('05');
     await user.click(screen.getByRole('button', { name: /Sustituir Rojo por Azul/i }));
     expect(useEditorStore.getState().beads).toEqual({ '1,1': '08', '2,1': '08' });
+    expect(usePaletteStore.getState().hoveredHighlightColorId).toBeNull();
+    expect(usePaletteStore.getState().pinnedHighlightColorId).toBeNull();
 
     // Estampar texto pixelado
     await user.click(screen.getByRole('button', { name: /Texto pixelado/i }));
