@@ -7,7 +7,9 @@ import {
   PROJECT_FILE_EXTENSION,
   sanitizeFilename,
   serializeProjectFile,
+  STARTER_TEMPLATES,
   type PerlaPixelProject,
+  type StarterTemplate,
 } from '../../domain/project';
 import { getActivePalette, useEditorStore, usePaletteStore, useProjectsStore } from '../../store';
 
@@ -81,6 +83,7 @@ function ProjectsDialog({ onClose }: { readonly onClose: () => void }) {
     [activePaletteId, customPalettes],
   );
 
+  const [activeTab, setActiveTab] = useState<'saved' | 'templates'>('saved');
   const [nameDraft, setNameDraft] = useState(currentProjectName);
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renamingText, setRenamingText] = useState('');
@@ -196,6 +199,17 @@ function ProjectsDialog({ onClose }: { readonly onClose: () => void }) {
     onClose();
   };
 
+  const handleOpenTemplate = (template: StarterTemplate) => {
+    setActivePalette(template.paletteId);
+    loadProject({
+      boardConfig: template.boardConfig,
+      beadSize: template.beadSize,
+      beads: { ...template.beads },
+    });
+    startNewProject(template.name);
+    onClose();
+  };
+
   return (
     <div
       className="modal-backdrop"
@@ -252,170 +266,249 @@ function ProjectsDialog({ onClose }: { readonly onClose: () => void }) {
           </div>
         )}
 
-        <div className="current-project-bar">
-          <label className="current-project-name-field">
-            <span>Nombre del diseño actual</span>
-            <input
-              type="text"
-              className="search-input"
-              value={nameDraft}
-              onChange={(e) => setNameDraft(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') void handleSaveCurrentName();
-              }}
-            />
-          </label>
-          <div className="current-project-actions">
-            <button
-              type="button"
-              className="btn btn-primary btn-sm"
-              onClick={() => void handleSaveCurrentName()}
-            >
-              Guardar ahora
-            </button>
-            <button type="button" className="btn btn-secondary btn-sm" onClick={handleExportFile}>
-              Exportar .perlapixel
-            </button>
-            <button
-              type="button"
-              className="btn btn-secondary btn-sm"
-              onClick={() => fileInputRef.current?.click()}
-            >
-              Importar archivo
-            </button>
-            <button type="button" className="btn btn-secondary btn-sm" onClick={handleCreateFresh}>
-              + Nuevo diseño
-            </button>
-          </div>
+        <div
+          className="segmented-control templates-tab-bar"
+          role="tablist"
+          aria-label="Secciones de proyectos"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'saved'}
+            className={`segmented-btn ${activeTab === 'saved' ? 'is-active' : ''}`}
+            onClick={() => setActiveTab('saved')}
+          >
+            Mis diseños ({projects.length})
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'templates'}
+            className={`segmented-btn ${activeTab === 'templates' ? 'is-active' : ''}`}
+            onClick={() => setActiveTab('templates')}
+          >
+            Plantillas de ejemplo ({STARTER_TEMPLATES.length})
+          </button>
         </div>
 
-        <div className="projects-gallery-section">
-          <span className="section-label">Galería guardada ({projects.length})</span>
-          {projects.length === 0 ? (
-            <p className="empty-hint">
-              Todavía no tienes diseños guardados. En cuanto dibujes o pulses «Guardar ahora»
-              aparecerán aquí automáticamente.
-            </p>
-          ) : (
+        {activeTab === 'templates' ? (
+          <div className="projects-gallery-section">
+            <span className="section-label">
+              Plantillas listas para abrir, editar o montar con tu maletín
+            </span>
             <div className="projects-grid">
-              {projects.map((project) => {
-                const isCurrent = project.id === currentProjectId;
-                const count = Object.keys(project.beads).length;
-                const dateLabel = new Date(project.updatedAt).toLocaleDateString('es-ES', {
-                  day: '2-digit',
-                  month: 'short',
-                  hour: '2-digit',
-                  minute: '2-digit',
-                });
-
+              {STARTER_TEMPLATES.map((tpl) => {
+                const count = Object.keys(tpl.beads).length;
+                const boardName = createBoard(tpl.boardConfig).name;
+                const fakeProject: PerlaPixelProject = {
+                  id: tpl.id,
+                  name: tpl.name,
+                  createdAt: '',
+                  updatedAt: '',
+                  boardConfig: tpl.boardConfig,
+                  beadSize: tpl.beadSize,
+                  paletteId: tpl.paletteId,
+                  beads: tpl.beads,
+                };
                 return (
-                  <article
-                    key={project.id}
-                    className={`project-card ${isCurrent ? 'is-current' : ''}`}
-                  >
-                    <ProjectThumbnail project={project} />
+                  <article key={tpl.id} className="project-card">
+                    <ProjectThumbnail project={fakeProject} />
                     <div className="project-card-info">
-                      {renamingId === project.id ? (
-                        <div className="project-rename-row">
-                          <input
-                            type="text"
-                            className="search-input"
-                            aria-label="Nuevo nombre del diseño"
-                            value={renamingText}
-                            onChange={(e) => setRenamingText(e.target.value)}
-                            onKeyDown={(e) => {
-                              if (e.key === 'Enter') {
-                                void renameProject(project.id, renamingText);
-                                setRenamingId(null);
-                              }
-                            }}
-                          />
-                          <button
-                            type="button"
-                            className="btn btn-primary btn-sm"
-                            onClick={() => {
-                              void renameProject(project.id, renamingText);
-                              setRenamingId(null);
-                            }}
-                          >
-                            OK
-                          </button>
-                        </div>
-                      ) : (
-                        <strong>
-                          {project.name}
-                          {isCurrent ? ' (abierto)' : ''}
-                        </strong>
-                      )}
+                      <strong>{tpl.name}</strong>
                       <span className="project-card-meta">
-                        {count} cuentas · {dateLabel}
+                        {tpl.category} · {count} cuentas · {boardName}
                       </span>
-
-                      {confirmDeleteId === project.id ? (
-                        <div className="project-delete-confirm">
-                          <span>¿Eliminar este diseño?</span>
-                          <button
-                            type="button"
-                            className="btn btn-danger btn-sm"
-                            onClick={() => {
-                              void deleteProject(project.id);
-                              setConfirmDeleteId(null);
-                            }}
-                          >
-                            Sí, eliminar
-                          </button>
-                          <button
-                            type="button"
-                            className="btn btn-secondary btn-sm"
-                            onClick={() => setConfirmDeleteId(null)}
-                          >
-                            No
-                          </button>
-                        </div>
-                      ) : (
-                        <div className="project-card-actions">
-                          {!isCurrent && (
-                            <button
-                              type="button"
-                              className="btn btn-primary btn-sm"
-                              onClick={() => handleOpenProject(project)}
-                            >
-                              Abrir
-                            </button>
-                          )}
-                          <button
-                            type="button"
-                            className="btn btn-secondary btn-sm"
-                            onClick={() => {
-                              setRenamingId(project.id);
-                              setRenamingText(project.name);
-                            }}
-                          >
-                            Renombrar
-                          </button>
-                          <button
-                            type="button"
-                            className="btn btn-secondary btn-sm"
-                            onClick={() => void duplicateProject(project.id)}
-                          >
-                            Duplicar
-                          </button>
-                          <button
-                            type="button"
-                            className="btn btn-secondary btn-sm"
-                            onClick={() => setConfirmDeleteId(project.id)}
-                          >
-                            Eliminar
-                          </button>
-                        </div>
-                      )}
+                      <div className="project-card-actions">
+                        <button
+                          type="button"
+                          className="btn btn-primary btn-sm"
+                          onClick={() => handleOpenTemplate(tpl)}
+                        >
+                          Abrir plantilla
+                        </button>
+                      </div>
                     </div>
                   </article>
                 );
               })}
             </div>
-          )}
-        </div>
+          </div>
+        ) : (
+          <>
+            <div className="current-project-bar">
+              <label className="current-project-name-field">
+                <span>Nombre del diseño actual</span>
+                <input
+                  type="text"
+                  className="search-input"
+                  value={nameDraft}
+                  onChange={(e) => setNameDraft(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') void handleSaveCurrentName();
+                  }}
+                />
+              </label>
+              <div className="current-project-actions">
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm"
+                  onClick={() => void handleSaveCurrentName()}
+                >
+                  Guardar ahora
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={handleExportFile}
+                >
+                  Exportar .perlapixel
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={() => fileInputRef.current?.click()}
+                >
+                  Importar archivo
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={handleCreateFresh}
+                >
+                  + Nuevo diseño
+                </button>
+              </div>
+            </div>
+
+            <div className="projects-gallery-section">
+              <span className="section-label">Galería guardada ({projects.length})</span>
+              {projects.length === 0 ? (
+                <p className="empty-hint">
+                  Todavía no tienes diseños guardados. En cuanto dibujes o pulses «Guardar ahora»
+                  aparecerán aquí automáticamente.
+                </p>
+              ) : (
+                <div className="projects-grid">
+                  {projects.map((project) => {
+                    const isCurrent = project.id === currentProjectId;
+                    const count = Object.keys(project.beads).length;
+                    const dateLabel = new Date(project.updatedAt).toLocaleDateString('es-ES', {
+                      day: '2-digit',
+                      month: 'short',
+                      hour: '2-digit',
+                      minute: '2-digit',
+                    });
+
+                    return (
+                      <article
+                        key={project.id}
+                        className={`project-card ${isCurrent ? 'is-current' : ''}`}
+                      >
+                        <ProjectThumbnail project={project} />
+                        <div className="project-card-info">
+                          {renamingId === project.id ? (
+                            <div className="project-rename-row">
+                              <input
+                                type="text"
+                                className="search-input"
+                                aria-label="Nuevo nombre del diseño"
+                                value={renamingText}
+                                onChange={(e) => setRenamingText(e.target.value)}
+                                onKeyDown={(e) => {
+                                  if (e.key === 'Enter') {
+                                    void renameProject(project.id, renamingText);
+                                    setRenamingId(null);
+                                  }
+                                }}
+                              />
+                              <button
+                                type="button"
+                                className="btn btn-primary btn-sm"
+                                onClick={() => {
+                                  void renameProject(project.id, renamingText);
+                                  setRenamingId(null);
+                                }}
+                              >
+                                OK
+                              </button>
+                            </div>
+                          ) : (
+                            <strong>
+                              {project.name}
+                              {isCurrent ? ' (abierto)' : ''}
+                            </strong>
+                          )}
+                          <span className="project-card-meta">
+                            {count} cuentas · {dateLabel}
+                          </span>
+
+                          {confirmDeleteId === project.id ? (
+                            <div className="project-delete-confirm">
+                              <span>¿Eliminar este diseño?</span>
+                              <button
+                                type="button"
+                                className="btn btn-danger btn-sm"
+                                onClick={() => {
+                                  void deleteProject(project.id);
+                                  setConfirmDeleteId(null);
+                                }}
+                              >
+                                Sí, eliminar
+                              </button>
+                              <button
+                                type="button"
+                                className="btn btn-secondary btn-sm"
+                                onClick={() => setConfirmDeleteId(null)}
+                              >
+                                No
+                              </button>
+                            </div>
+                          ) : (
+                            <div className="project-card-actions">
+                              {!isCurrent && (
+                                <button
+                                  type="button"
+                                  className="btn btn-primary btn-sm"
+                                  onClick={() => handleOpenProject(project)}
+                                >
+                                  Abrir
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                className="btn btn-secondary btn-sm"
+                                onClick={() => {
+                                  setRenamingId(project.id);
+                                  setRenamingText(project.name);
+                                }}
+                              >
+                                Renombrar
+                              </button>
+                              <button
+                                type="button"
+                                className="btn btn-secondary btn-sm"
+                                onClick={() => void duplicateProject(project.id)}
+                              >
+                                Duplicar
+                              </button>
+                              <button
+                                type="button"
+                                className="btn btn-secondary btn-sm"
+                                onClick={() => setConfirmDeleteId(project.id)}
+                              >
+                                Eliminar
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      </article>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </>
+        )}
       </div>
     </div>
   );

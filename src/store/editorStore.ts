@@ -5,9 +5,11 @@ import {
   adaptDrawingToBoard,
   centerBeadsOnBoard,
   expandPinIdsWithSymmetry,
+  flipBeadsOnBoard,
   floodFillPinIds,
   getShapePinIds,
   getSymmetryPins,
+  rotateBeadsOnBoard,
   shiftBeadsOnBoard,
   type BeadMap,
   type DrawingTool,
@@ -92,6 +94,10 @@ export interface EditorState {
   cancelStroke: () => void;
   nudgeDesign: (dx: number, dy: number) => void;
   centerDesign: () => void;
+  flipDesign: (axis: 'horizontal' | 'vertical') => void;
+  rotateDesign90: () => void;
+  replaceColor: (fromColorId: string, toColorId: string) => void;
+  stampBeads: (newBeads: BeadMap, mode?: 'merge' | 'replace') => void;
 
   applyFill: (startPinId: string) => void;
   applyShape: (
@@ -225,6 +231,66 @@ export const useEditorStore = create<EditorState>((set, get) => ({
     if (beadMapsEqual(state.beads, centered)) return;
     set({
       beads: centered,
+      past: pushPast(state.past, state.beads),
+      future: [],
+      _strokeBase: null,
+    });
+  },
+
+  flipDesign: (axis) => {
+    const state = get();
+    if (Object.keys(state.beads).length === 0) return;
+    const flipped = flipBeadsOnBoard(state.board, state.beads, axis);
+    if (beadMapsEqual(state.beads, flipped)) return;
+    set({
+      beads: flipped,
+      past: pushPast(state.past, state.beads),
+      future: [],
+      _strokeBase: null,
+    });
+  },
+
+  rotateDesign90: () => {
+    const state = get();
+    if (Object.keys(state.beads).length === 0) return;
+    const rotated = rotateBeadsOnBoard(state.board, state.beads, 'cw');
+    if (beadMapsEqual(state.beads, rotated)) return;
+    set({
+      beads: rotated,
+      past: pushPast(state.past, state.beads),
+      future: [],
+      _strokeBase: null,
+    });
+  },
+
+  replaceColor: (fromColorId, toColorId) => {
+    if (fromColorId === toColorId) return;
+    const state = get();
+    let changed = false;
+    const next: Record<string, string> = {};
+    for (const [pinId, colorId] of Object.entries(state.beads)) {
+      if (colorId === fromColorId) {
+        next[pinId] = toColorId;
+        changed = true;
+      } else {
+        next[pinId] = colorId;
+      }
+    }
+    if (!changed) return;
+    set({
+      beads: next,
+      past: pushPast(state.past, state.beads),
+      future: [],
+      _strokeBase: null,
+    });
+  },
+
+  stampBeads: (newBeads, mode = 'merge') => {
+    const state = get();
+    const next = mode === 'replace' ? { ...newBeads } : { ...state.beads, ...newBeads };
+    if (beadMapsEqual(state.beads, next)) return;
+    set({
+      beads: next,
       past: pushPast(state.past, state.beads),
       future: [],
       _strokeBase: null,

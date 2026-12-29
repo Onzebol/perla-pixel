@@ -4,15 +4,18 @@ import {
   adaptDrawingToBoard,
   analyzeBeadConnectivity,
   centerBeadsOnBoard,
+  flipBeadsOnBoard,
   floodFillPinIds,
   getCirclePinIds,
   getInterpolatedPinIds,
   getLinePinIds,
   getRectanglePinIds,
   getSymmetryPins,
+  rotateBeadsOnBoard,
   shiftBeadsOnBoard,
   type BeadMap,
 } from './operations';
+import { layoutPixelText, renderPixelTextToBoard } from './pixelFont';
 
 describe('domain/drawing — operaciones puras de dibujo', () => {
   it('calcula pivotes simétricos en horizontal, vertical y 4 cuadrantes', () => {
@@ -193,5 +196,42 @@ describe('domain/drawing — operaciones puras de dibujo', () => {
     const hexReport = analyzeBeadConnectivity(hex, { '0,0': '05', '1,0': '05', '-4,4': '08' });
     expect(hexReport.componentCount).toBe(2);
     expect(hexReport.isolatedPinIds).toEqual(['-4,4']);
+  });
+
+  it('voltea horizontal/verticalmente y rota 90° un diseño completo conservando todas las cuentas', () => {
+    const square = createBoard({ kind: 'square-small' }); // 14x14, center 6.5
+    // Forma en L: (2,2), (2,3), (3,3)
+    const shape: BeadMap = { '2,2': '05', '2,3': '05', '3,3': '08' };
+
+    const flippedH = flipBeadsOnBoard(square, shape, 'horizontal');
+    expect(flippedH).toEqual({ '3,2': '05', '3,3': '05', '2,3': '08' });
+
+    const flippedV = flipBeadsOnBoard(square, shape, 'vertical');
+    expect(flippedV).toEqual({ '2,3': '05', '2,2': '05', '3,2': '08' });
+
+    // Rotar 90° CW 4 veces sobre placa cuadrada devuelve exactamente el diseño original
+    let rotated: BeadMap = { '0,0': '05', '1,0': '08' };
+    rotated = rotateBeadsOnBoard(square, rotated, 'cw');
+    expect(rotated).toEqual({ '13,0': '05', '13,1': '08' });
+    rotated = rotateBeadsOnBoard(square, rotated, 'cw');
+    rotated = rotateBeadsOnBoard(square, rotated, 'cw');
+    rotated = rotateBeadsOnBoard(square, rotated, 'cw');
+    expect(rotated).toEqual({ '0,0': '05', '1,0': '08' });
+  });
+
+  it('genera texto pixelado centrado (incluyendo Ñ, tildes y símbolos) sobre cualquier placa', () => {
+    const layout = layoutPixelText('ÑÁ♥');
+    expect(layout.width).toBeGreaterThan(10);
+    expect(layout.height).toBe(5);
+    expect(layout.pixels.length).toBeGreaterThan(20);
+
+    const board = createBoard({ kind: 'square-large' });
+    const rendered = renderPixelTextToBoard(board, 'HOLA', '05');
+    expect(rendered.placedCount).toBe(rendered.totalPixels);
+    expect(rendered.placedCount).toBeGreaterThan(30);
+    for (const [pinId, colorId] of Object.entries(rendered.beads)) {
+      expect(board.pinById.has(pinId)).toBe(true);
+      expect(colorId).toBe('05');
+    }
   });
 });

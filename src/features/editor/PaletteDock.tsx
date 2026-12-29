@@ -21,6 +21,7 @@ export function PaletteDock({ onOpenPaletteManager }: PaletteDockProps) {
   const tool = useEditorStore((s) => s.tool);
   const setActiveColor = useEditorStore((s) => s.setActiveColor);
   const setTool = useEditorStore((s) => s.setTool);
+  const replaceColor = useEditorStore((s) => s.replaceColor);
 
   const activePaletteId = usePaletteStore((s) => s.activePaletteId);
   const customPalettes = usePaletteStore((s) => s.customPalettes);
@@ -344,6 +345,17 @@ export function PaletteDock({ onOpenPaletteManager }: PaletteDockProps) {
                     <span className="used-color-name">{color.name}</span>
                     <span className="used-color-count">{count}</span>
                   </button>
+                  {activeColor && color.id !== activeColor.id && (
+                    <button
+                      type="button"
+                      className="swap-color-btn"
+                      aria-label={`Sustituir ${color.name} por ${activeColor.name}`}
+                      title={`Cambiar las ${count} cuentas de ${color.name} por ${activeColor.name}`}
+                      onClick={() => replaceColor(color.id, activeColor.id)}
+                    >
+                      ⇄
+                    </button>
+                  )}
                   <button
                     type="button"
                     className={`highlight-pin-btn ${isPinned ? 'is-active' : ''}`}

@@ -10,7 +10,14 @@ import {
   type SharedProjectData,
 } from './domain/project';
 import { BoardPickerModal } from './features/board-picker';
-import { BoardCanvas, ConfirmDialog, EditorToolbar, PaletteDock, TopBar } from './features/editor';
+import {
+  BoardCanvas,
+  ConfirmDialog,
+  EditorToolbar,
+  PaletteDock,
+  PixelTextModal,
+  TopBar,
+} from './features/editor';
 import { ExportPrintModal, ProjectsModal } from './features/export-print';
 import { PaletteManagerModal } from './features/palette';
 import { PwaUpdateToast, useWakeLock } from './features/pwa';
@@ -135,6 +142,7 @@ export function App() {
   const [projectsModalOpen, setProjectsModalOpen] = useState(false);
   const [tracingModalOpen, setTracingModalOpen] = useState(false);
   const [exportModalOpen, setExportModalOpen] = useState(false);
+  const [pixelTextModalOpen, setPixelTextModalOpen] = useState(false);
   const [paletteManagerTab, setPaletteManagerTab] = useState<
     'brands' | 'inventory' | 'custom' | null
   >(null);
@@ -283,6 +291,7 @@ export function App() {
         !projectsModalOpen &&
         !tracingModalOpen &&
         !exportModalOpen &&
+        !pixelTextModalOpen &&
         !clearConfirmOpen &&
         !pendingSharedProject &&
         !paletteManagerTab
@@ -325,6 +334,7 @@ export function App() {
     exportModalOpen,
     paletteManagerTab,
     pendingSharedProject,
+    pixelTextModalOpen,
     projectsModalOpen,
     tracingModalOpen,
   ]);
@@ -337,6 +347,7 @@ export function App() {
         projectsModalOpen ||
         tracingModalOpen ||
         exportModalOpen ||
+        pixelTextModalOpen ||
         clearConfirmOpen ||
         pendingSharedProject ||
         paletteManagerTab
@@ -383,6 +394,7 @@ export function App() {
     exportModalOpen,
     paletteManagerTab,
     pendingSharedProject,
+    pixelTextModalOpen,
     projectsModalOpen,
     tracingModalOpen,
   ]);
@@ -398,7 +410,7 @@ export function App() {
       />
 
       <main className="editor-workspace">
-        <EditorToolbar />
+        <EditorToolbar onOpenPixelText={() => setPixelTextModalOpen(true)} />
         <BoardCanvas onOpenTracingModal={() => setTracingModalOpen(true)} />
         <PaletteDock onOpenPaletteManager={(tab = 'inventory') => setPaletteManagerTab(tab)} />
       </main>
@@ -410,6 +422,8 @@ export function App() {
       <TracingImageModal open={tracingModalOpen} onClose={() => setTracingModalOpen(false)} />
 
       <ExportPrintModal open={exportModalOpen} onClose={() => setExportModalOpen(false)} />
+
+      <PixelTextModal open={pixelTextModalOpen} onClose={() => setPixelTextModalOpen(false)} />
 
       <PaletteManagerModal
         open={paletteManagerTab !== null}

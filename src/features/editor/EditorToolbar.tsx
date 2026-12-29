@@ -37,7 +37,11 @@ const SYMMETRIES: ReadonlyArray<{ id: SymmetryMode; label: string; short: string
   { id: 'quad', label: 'Simetría en 4 cuadrantes', short: '4 lados' },
 ];
 
-export function EditorToolbar() {
+interface EditorToolbarProps {
+  readonly onOpenPixelText: () => void;
+}
+
+export function EditorToolbar({ onOpenPixelText }: EditorToolbarProps) {
   const tool = useEditorStore((s) => s.tool);
   const shapeFilled = useEditorStore((s) => s.shapeFilled);
   const symmetry = useEditorStore((s) => s.symmetry);
@@ -47,6 +51,8 @@ export function EditorToolbar() {
   const setSymmetry = useEditorStore((s) => s.setSymmetry);
   const nudgeDesign = useEditorStore((s) => s.nudgeDesign);
   const centerDesign = useEditorStore((s) => s.centerDesign);
+  const flipDesign = useEditorStore((s) => s.flipDesign);
+  const rotateDesign90 = useEditorStore((s) => s.rotateDesign90);
 
   const isClosedShape = tool === 'rectangle' || tool === 'circle';
   const isMoveDesign = tool === 'move-design';
@@ -68,6 +74,18 @@ export function EditorToolbar() {
             <span className="tool-label">{label}</span>
           </button>
         ))}
+        <button
+          type="button"
+          className="tool-btn"
+          aria-label="Texto pixelado"
+          title="Escribir texto pixelado en la placa"
+          onClick={onOpenPixelText}
+        >
+          <span className="tool-text-glyph" aria-hidden="true">
+            Aa
+          </span>
+          <span className="tool-label">Texto</span>
+        </button>
       </div>
 
       {isMoveDesign && (
@@ -127,6 +145,38 @@ export function EditorToolbar() {
           >
             Centrar
           </button>
+          <div className="transform-design-row">
+            <button
+              type="button"
+              className="mini-toggle"
+              aria-label="Voltear diseño horizontalmente"
+              title="Voltear horizontal (espejo)"
+              disabled={!hasBeads}
+              onClick={() => flipDesign('horizontal')}
+            >
+              ⇄
+            </button>
+            <button
+              type="button"
+              className="mini-toggle"
+              aria-label="Voltear diseño verticalmente"
+              title="Voltear vertical"
+              disabled={!hasBeads}
+              onClick={() => flipDesign('vertical')}
+            >
+              ⇅
+            </button>
+            <button
+              type="button"
+              className="mini-toggle"
+              aria-label="Rotar diseño 90 grados"
+              title="Rotar diseño 90°"
+              disabled={!hasBeads}
+              onClick={rotateDesign90}
+            >
+              ↻90°
+            </button>
+          </div>
         </div>
       )}
 

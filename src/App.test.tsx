@@ -291,4 +291,31 @@ describe('App — editor interactivo, selector de bases y paletas', () => {
     expect(usePaletteStore.getState().completedAssemblyColorIds).toContain('05');
     expect(usePaletteStore.getState().pinnedHighlightColorId).toBe('08');
   });
+
+  it('permite sustituir un color entero, voltear/rotar diseño, estampar texto pixelado y abrir plantillas', async () => {
+    const user = userEvent.setup();
+    useEditorStore.getState().changeBoard({ kind: 'square-small' }, 'clear');
+    useEditorStore.getState().paintPins(['1,1', '2,1'], '05'); // Rojo
+    useEditorStore.getState().setActiveColor('08'); // Azul
+
+    render(<App />);
+
+    // Sustituir todas las cuentas rojas por azul en 1 clic
+    await user.click(screen.getByRole('button', { name: /Sustituir Rojo por Azul/i }));
+    expect(useEditorStore.getState().beads).toEqual({ '1,1': '08', '2,1': '08' });
+
+    // Estampar texto pixelado
+    await user.click(screen.getByRole('button', { name: /Texto pixelado/i }));
+    expect(screen.getByRole('dialog', { name: /Escribir texto pixelado/i })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Colocar en la placa' }));
+    expect(Object.keys(useEditorStore.getState().beads).length).toBeGreaterThan(20);
+
+    // Abrir plantilla de ejemplo desde Proyectos
+    await user.click(screen.getByRole('button', { name: /Proyectos/i }));
+    await user.click(screen.getByRole('tab', { name: /Plantillas de ejemplo/i }));
+    const openButtons = screen.getAllByRole('button', { name: 'Abrir plantilla' });
+    await user.click(openButtons[0]);
+    expect(useProjectsStore.getState().currentProjectName).toBe('Corazón arcoíris');
+    expect(Object.keys(useEditorStore.getState().beads).length).toBeGreaterThan(60);
+  });
 });

@@ -397,6 +397,107 @@ export function centerBeadsOnBoard(board: BoardSpec, beads: BeadMap): Record<str
   return shiftBeadsOnBoard(board, beads, dx, dy);
 }
 
+/**
+ * Voltea todo el diseño horizontal o verticalmente.
+ * En placas rectangulares voltea in situ respecto al propio dibujo; en hexagonales/circulares
+ * refleja respecto al eje de simetría de la placa para mantener la alineación exacta.
+ */
+export function flipBeadsOnBoard(
+  board: BoardSpec,
+  beads: BeadMap,
+  axis: 'horizontal' | 'vertical',
+): Record<string, string> {
+  const entries = Object.entries(beads);
+  if (entries.length === 0) return {};
+
+  const isRectangular = board.cols !== undefined && board.rows !== undefined;
+
+  if (isRectangular) {
+    let minCol = Infinity;
+    let maxCol = -Infinity;
+    let minRow = Infinity;
+    let maxRow = -Infinity;
+    for (const [pinId] of entries) {
+      const pin = board.pinById.get(pinId);
+      if (!pin || pin.col === undefined || pin.row === undefined) continue;
+      if (pin.col < minCol) minCol = pin.col;
+      if (pin.col > maxCol) maxCol = pin.col;
+      if (pin.row < minRow) minRow = pin.row;
+      if (pin.row > maxRow) maxRow = pin.row;
+    }
+    if (!Number.isFinite(minCol)) return { ...beads };
+
+    const sumCol = minCol + maxCol;
+    const sumRow = minRow + maxRow;
+    const flipped: Record<string, string> = {};
+    for (const [pinId, colorId] of entries) {
+      const pin = board.pinById.get(pinId);
+      if (!pin || pin.col === undefined || pin.row === undefined) continue;
+      const nextCol = axis === 'horizontal' ? sumCol - pin.col : pin.col;
+      const nextRow = axis === 'vertical' ? sumRow - pin.row : pin.row;
+      const targetId = `${nextCol},${nextRow}`;
+      if (board.pinById.has(targetId)) {
+        flipped[targetId] = colorId;
+      }
+    }
+    return flipped;
+  }
+
+  const { centerX, centerY } = board.bounds;
+  const flipped: Record<string, string> = {};
+  for (const [pinId, colorId] of entries) {
+    const pin = board.pinById.get(pinId);
+    if (!pin) continue;
+    const nx = axis === 'horizontal' ? 2 * centerX - pin.x : pin.x;
+    const ny = axis === 'vertical' ? 2 * centerY - pin.y : pin.y;
+    const target = hitTest(board, nx, ny, 0.55);
+    if (target && !(target.id in flipped)) {
+      flipped[target.id] = colorId;
+    }
+  }
+  return flipped;
+}
+
+/**
+ * Rota todo el diseño 90° en sentido horario o antihorario respecto al centro de la placa.
+ */
+export function rotateBeadsOnBoard(
+  board: BoardSpec,
+  beads: BeadMap,
+  direction: 'cw' | 'ccw' = 'cw',
+): Record<string, string> {
+  const entries = Object.entries(beads);
+  if (entries.length === 0) return {};
+
+  const { centerX, centerY } = board.bounds;
+  const isRectangular = board.cols !== undefined && board.rows !== undefined;
+  const rotated: Record<string, string> = {};
+
+  for (const [pinId, colorId] of entries) {
+    const pin = board.pinById.get(pinId);
+    if (!pin) continue;
+    const dx = pin.x - centerX;
+    const dy = pin.y - centerY;
+    // En coordenadas de pantalla (Y hacia abajo), 90° horario es (dx, dy) -> (-dy, dx)
+    const rx = direction === 'cw' ? centerX - dy : centerX + dy;
+    const ry = direction === 'cw' ? centerY + dx : centerY - dx;
+
+    if (isRectangular) {
+      const targetId = `${Math.round(rx)},${Math.round(ry)}`;
+      if (board.pinById.has(targetId) && !(targetId in rotated)) {
+        rotated[targetId] = colorId;
+      }
+    } else {
+      const target = hitTest(board, rx, ry, 0.55);
+      if (target && !(target.id in rotated)) {
+        rotated[target.id] = colorId;
+      }
+    }
+  }
+
+  return rotated;
+}
+
 export interface BeadConnectivityReport {
   /** Número total de piezas independientes conectadas entre sí (0 vacía, 1 todo unido). */
   readonly componentCount: number;
