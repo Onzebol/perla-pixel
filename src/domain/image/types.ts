@@ -5,7 +5,7 @@ export interface RgbaImageData {
   readonly data: Uint8ClampedArray;
 }
 
-export type SamplingMode = 'area' | 'nearest';
+export type SamplingMode = 'smart' | 'area' | 'nearest';
 
 export type BackgroundRemovalMode = 'alpha' | 'auto-corners' | 'color';
 
@@ -22,8 +22,12 @@ export interface ImageConversionOptions {
   readonly cropOffsetX?: number;
   /** Desplazamiento vertical del encuadre en [-1, 1]. Por defecto 0. */
   readonly cropOffsetY?: number;
-  /** Modo de muestreo: 'area' para fotos, 'nearest' para sprites/pixel art. */
+  /** Modo de muestreo: 'smart' preserva ojos y contornos, 'area' promedia fotos, 'nearest' pixel art exacto. */
   readonly samplingMode?: SamplingMode;
+  /** Recorta automáticamente márgenes vacíos (transparentes o del color de fondo) antes de encajar. Por defecto false. */
+  readonly autoTrim?: boolean;
+  /** Elimina pequeñas cuentas de ruido aisladas de bajo contraste tras el mapeo. Por defecto false. */
+  readonly cleanupIsolated?: boolean;
   /** Brillo en [-100, 100]. Por defecto 0. */
   readonly brightness?: number;
   /** Contraste en [-100, 100]. Por defecto 0. */

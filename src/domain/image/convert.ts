@@ -24,6 +24,13 @@ interface SampledPixel {
   a: number;
 }
 
+interface SourceRect {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+}
+
 function clampByte(value: number): number {
   if (value <= 0) return 0;
   if (value >= 255) return 255;
@@ -37,6 +44,14 @@ function clamp(value: number, min: number, max: number): number {
 function rgbToHex(r: number, g: number, b: number): string {
   const toHex = (n: number) => clampByte(n).toString(16).padStart(2, '0').toUpperCase();
   return `#${toHex(r)}${toHex(g)}${toHex(b)}`;
+}
+
+function getLuma(r: number, g: number, b: number): number {
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+function getChroma(r: number, g: number, b: number): number {
+  return Math.max(r, g, b) - Math.min(r, g, b);
 }
 
 function preparePalette(colors: readonly BeadColor[]): PreparedColor[] {
@@ -96,9 +111,9 @@ function sampleArea(
   const halfH = Math.max(0.5, footprintH / 2);
 
   const minX = clamp(Math.floor(u - halfW), 0, image.width - 1);
-  const maxX = clamp(Math.floor(u + halfW), 0, image.width - 1);
+  const maxX = clamp(Math.max(minX, Math.ceil(u + halfW) - 1), 0, image.width - 1);
   const minY = clamp(Math.floor(v - halfH), 0, image.height - 1);
-  const maxY = clamp(Math.floor(v + halfH), 0, image.height - 1);
+  const maxY = clamp(Math.max(minY, Math.ceil(v + halfH) - 1), 0, image.height - 1);
 
   const spanX = maxX - minX + 1;
   const spanY = maxY - minY + 1;
@@ -140,6 +155,179 @@ function sampleArea(
   };
 }
 
+/**
+ * Muestreo inteligente orientado a abalorios (dibujos, emojis, ilustraciones y sprites):
+ * - Descarta bordes con poca cobertura alfa para siluetas nítidas sin halos grises.
+ * - Preserva detalles pequeños de alto contraste (ojos oscuros, narices, contornos y acentos vivos)
+ *   que un promedio simple diluiría en gris o blanco.
+ * - En fronteras entre dos franjas de color (ej. arcoíris), elige el color del grupo dominante
+ *   (medoide) en lugar de mezclarlos en un tono marrón/turbio intermedio.
+ */
+function sampleSmart(
+  image: RgbaImageData,
+  u: number,
+  v: number,
+  footprintW: number,
+  footprintH: number,
+  alphaThreshold: number,
+  bgRgb: readonly [number, number, number] | null,
+  bgRgbDistSq: number,
+): SampledPixel {
+  const halfW = Math.max(0.5, footprintW / 2);
+  const halfH = Math.max(0.5, footprintH / 2);
+
+  const minX = clamp(Math.floor(u - halfW), 0, image.width - 1);
+  const maxX = clamp(Math.max(minX, Math.ceil(u + halfW) - 1), 0, image.width - 1);
+  const minY = clamp(Math.floor(v - halfH), 0, image.height - 1);
+  const maxY = clamp(Math.max(minY, Math.ceil(v + halfH) - 1), 0, image.height - 1);
+
+  const spanX = maxX - minX + 1;
+  const spanY = maxY - minY + 1;
+  const stepX = Math.max(1, Math.ceil(spanX / 8));
+  const stepY = Math.max(1, Math.ceil(spanY / 8));
+
+  const opaque: Array<[number, number, number]> = [];
+  let totalSamples = 0;
+
+  for (let y = minY; y <= maxY; y += stepY) {
+    for (let x = minX; x <= maxX; x += stepX) {
+      totalSamples++;
+      const idx = (y * image.width + x) * 4;
+      const a = image.data[idx + 3];
+      if (a >= alphaThreshold) {
+        opaque.push([image.data[idx], image.data[idx + 1], image.data[idx + 2]]);
+      }
+    }
+  }
+
+  // Require at least 38% opaque coverage inside the pin cell for crisp silhouettes
+  if (totalSamples === 0 || opaque.length / totalSamples < 0.38) {
+    return { r: 0, g: 0, b: 0, a: 0 };
+  }
+
+  // Separate foreground pixels from background color when background removal is active
+  let active = opaque;
+  if (bgRgb) {
+    const fg: Array<[number, number, number]> = [];
+    for (const px of opaque) {
+      const dr = px[0] - bgRgb[0];
+      const dg = px[1] - bgRgb[1];
+      const db = px[2] - bgRgb[2];
+      if (dr * dr + dg * dg + db * db > bgRgbDistSq) {
+        fg.push(px);
+      }
+    }
+    // Keep foreground cleanly when at least 32% of the cell is subject (prevents white halo fringe)
+    if (fg.length > 0 && fg.length / opaque.length >= 0.32) {
+      active = fg;
+    }
+  }
+
+  if (active.length === 1) {
+    return { r: active[0][0], g: active[0][1], b: active[0][2], a: 255 };
+  }
+
+  let meanR = 0;
+  let meanG = 0;
+  let meanB = 0;
+  for (const [r, g, b] of active) {
+    meanR += r;
+    meanG += g;
+    meanB += b;
+  }
+  meanR /= active.length;
+  meanG /= active.length;
+  meanB /= active.length;
+  const meanLuma = getLuma(meanR, meanG, meanB);
+
+  // 1. Preserve crisp dark details (eyes, nostrils, thin dark outlines) covering >= 18% of the cell
+  const darkFeatures: Array<[number, number, number]> = [];
+  for (const px of active) {
+    const luma = getLuma(px[0], px[1], px[2]);
+    if (luma < 92 && meanLuma - luma >= 42) {
+      darkFeatures.push(px);
+    }
+  }
+  if (darkFeatures.length >= Math.max(1, Math.ceil(active.length * 0.18))) {
+    let dr = 0;
+    let dg = 0;
+    let db = 0;
+    for (const [r, g, b] of darkFeatures) {
+      dr += r;
+      dg += g;
+      db += b;
+    }
+    return {
+      r: dr / darkFeatures.length,
+      g: dg / darkFeatures.length,
+      b: db / darkFeatures.length,
+      a: 255,
+    };
+  }
+
+  // 2. Preserve vivid small accents (blush, pink nose, colored highlights) on neutral/light surfaces
+  const meanChroma = getChroma(meanR, meanG, meanB);
+  if (meanChroma < 45) {
+    const vividFeatures: Array<[number, number, number]> = [];
+    for (const px of active) {
+      const chroma = getChroma(px[0], px[1], px[2]);
+      const dist = Math.hypot(px[0] - meanR, px[1] - meanG, px[2] - meanB);
+      if (chroma >= 55 && dist >= 48) {
+        vividFeatures.push(px);
+      }
+    }
+    if (vividFeatures.length >= Math.max(1, Math.ceil(active.length * 0.24))) {
+      let vr = 0;
+      let vg = 0;
+      let vb = 0;
+      for (const [r, g, b] of vividFeatures) {
+        vr += r;
+        vg += g;
+        vb += b;
+      }
+      return {
+        r: vr / vividFeatures.length,
+        g: vg / vividFeatures.length,
+        b: vb / vividFeatures.length,
+        a: 255,
+      };
+    }
+  }
+
+  // 3. Dominant color cluster (prevents muddy mid-tones across sharp color stripe boundaries)
+  const buckets = new Map<string, { count: number; r: number; g: number; b: number }>();
+  for (const [r, g, b] of active) {
+    const key = `${r >> 5},${g >> 5},${b >> 5}`;
+    const bucket = buckets.get(key);
+    if (bucket) {
+      bucket.count++;
+      bucket.r += r;
+      bucket.g += g;
+      bucket.b += b;
+    } else {
+      buckets.set(key, { count: 1, r, g, b });
+    }
+  }
+
+  let bestBucket = { count: 0, r: meanR, g: meanG, b: meanB };
+  for (const bucket of buckets.values()) {
+    if (bucket.count > bestBucket.count) {
+      bestBucket = bucket;
+    }
+  }
+
+  if (bestBucket.count > 0) {
+    return {
+      r: bestBucket.r / bestBucket.count,
+      g: bestBucket.g / bestBucket.count,
+      b: bestBucket.b / bestBucket.count,
+      a: 255,
+    };
+  }
+
+  return { r: meanR, g: meanG, b: meanB, a: 255 };
+}
+
 function adjustPixelColor(
   pixel: SampledPixel,
   brightness: number,
@@ -164,7 +352,7 @@ function adjustPixelColor(
 
   if (saturation !== 0) {
     const sat = Math.max(0, 1 + saturation / 100);
-    const luma = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    const luma = getLuma(r, g, b);
     r = luma + (r - luma) * sat;
     g = luma + (g - luma) * sat;
     b = luma + (b - luma) * sat;
@@ -181,7 +369,7 @@ function adjustPixelColor(
 function detectCornerBackground(
   image: RgbaImageData,
   alphaThreshold: number,
-): { hex: string; lab: LabColor } | null {
+): { hex: string; lab: LabColor; rgb: [number, number, number] } | null {
   const corners = [
     readSourcePixel(image, 0, 0),
     readSourcePixel(image, image.width - 1, 0),
@@ -214,7 +402,70 @@ function detectCornerBackground(
   return {
     hex: rgbToHex(avgR, avgG, avgB),
     lab: rgbToLab(avgR, avgG, avgB),
+    rgb: [avgR, avgG, avgB],
   };
+}
+
+/**
+ * Calcula el rectángulo ajustado al sujeto principal recortando márgenes transparentes
+ * o uniformes del color de fondo (resuelve sprites/emojis con mucho borde vacío).
+ */
+function computeSubjectBoundingRect(
+  image: RgbaImageData,
+  alphaThreshold: number,
+  bgRgb: readonly [number, number, number] | null,
+  bgTolerance: number,
+): SourceRect {
+  const full: SourceRect = { x: 0, y: 0, width: image.width, height: image.height };
+  // Convert Delta E tolerance (0..60) to conservative Euclidean RGB radius for fast pixel scan
+  const rgbRadius = Math.max(14, bgTolerance * 2.6);
+  const rgbRadiusSq = rgbRadius * rgbRadius;
+
+  // Coarse step on very large images so auto-trim takes < 2ms
+  const step = Math.max(1, Math.floor(Math.max(image.width, image.height) / 256));
+
+  let minX = image.width;
+  let maxX = -1;
+  let minY = image.height;
+  let maxY = -1;
+
+  for (let y = 0; y < image.height; y += step) {
+    for (let x = 0; x < image.width; x += step) {
+      const idx = (y * image.width + x) * 4;
+      const a = image.data[idx + 3];
+      if (a < alphaThreshold) continue;
+
+      if (bgRgb) {
+        const dr = image.data[idx] - bgRgb[0];
+        const dg = image.data[idx + 1] - bgRgb[1];
+        const db = image.data[idx + 2] - bgRgb[2];
+        if (dr * dr + dg * dg + db * db <= rgbRadiusSq) continue;
+      }
+
+      if (x < minX) minX = x;
+      if (x > maxX) maxX = x;
+      if (y < minY) minY = y;
+      if (y > maxY) maxY = y;
+    }
+  }
+
+  if (maxX < minX || maxY < minY) {
+    return full;
+  }
+
+  const pad = step;
+  const x0 = Math.max(0, minX - pad);
+  const y0 = Math.max(0, minY - pad);
+  const x1 = Math.min(image.width - 1, maxX + pad);
+  const y1 = Math.min(image.height - 1, maxY + pad);
+
+  const w = x1 - x0 + 1;
+  const h = y1 - y0 + 1;
+  if (w < 2 || h < 2) {
+    return full;
+  }
+
+  return { x: x0, y: y0, width: w, height: h };
 }
 
 function removeConnectedOuterBackground(
@@ -223,8 +474,6 @@ function removeConnectedOuterBackground(
   bgLab: LabColor,
   tolerance: number,
 ): void {
-  // Boundary pins are pins inside `sampled` that either touch an unsampled/empty neighbor
-  // or sit on the physical outer border of the board (degree < expected max).
   const expectedInteriorDegree =
     board.geometry === 'square' || (board.cols !== undefined && board.rows !== undefined) ? 4 : 6;
 
@@ -265,7 +514,12 @@ function removeConnectedOuterBackground(
   }
 }
 
-function selectTopColors(
+/**
+ * Selección de paleta limitada ponderada por saliencia perceptual:
+ * combina frecuencia (√count) con contraste CIEDE2000 respecto a los colores ya elegidos,
+ * evitando perder detalles críticos pequeños (como ojos negros o narices) al limitar `maxColors`.
+ */
+function selectSalientColors(
   sampled: Map<string, SampledPixel>,
   palette: readonly PreparedColor[],
   maxColors: number,
@@ -280,18 +534,101 @@ function selectTopColors(
     counts.set(match.color.id, (counts.get(match.color.id) ?? 0) + 1);
   }
 
-  if (counts.size <= maxColors) {
-    return palette.filter((p) => counts.has(p.color.id));
+  const candidates = palette
+    .filter((p) => (counts.get(p.color.id) ?? 0) > 0)
+    .map((entry) => ({ entry, count: counts.get(entry.color.id) ?? 0 }));
+
+  if (candidates.length <= maxColors) {
+    return candidates.map((c) => c.entry);
   }
 
-  const topIds = new Set(
-    Array.from(counts.entries())
-      .sort((a, b) => b[1] - a[1])
-      .slice(0, maxColors)
-      .map(([id]) => id),
-  );
+  candidates.sort((a, b) => b.count - a.count);
+  const selected: PreparedColor[] = [candidates[0].entry];
+  const selectedIds = new Set<string>([candidates[0].entry.color.id]);
 
-  return palette.filter((p) => topIds.has(p.color.id));
+  while (selected.length < maxColors) {
+    let bestCandidate: PreparedColor | null = null;
+    let bestScore = -1;
+
+    for (const { entry, count } of candidates) {
+      if (selectedIds.has(entry.color.id)) continue;
+      let minDist = Infinity;
+      for (const chosen of selected) {
+        const d = deltaE2000(entry.lab, chosen.lab);
+        if (d < minDist) minDist = d;
+      }
+      // Balance sublinear coverage with squared CIEDE2000 error so small high-contrast details (e.g. eyes) survive
+      const d = Math.max(1, minDist);
+      const score = Math.pow(count, 0.25) * d * d;
+      if (score > bestScore) {
+        bestScore = score;
+        bestCandidate = entry;
+      }
+    }
+
+    if (!bestCandidate) break;
+    selected.push(bestCandidate);
+    selectedIds.add(bestCandidate.color.id);
+  }
+
+  return selected;
+}
+
+/**
+ * Suaviza cuentas sueltas de ruido (sin vecinos del mismo color y rodeadas por un color
+ * mayoritario cercano en CIELAB), conservando siempre ojos o puntos de alto contraste.
+ */
+function cleanupIsolatedSpecks(
+  board: BoardSpec,
+  beads: Record<string, string>,
+  palette: readonly PreparedColor[],
+): Record<string, string> {
+  const byId = new Map(palette.map((p) => [p.color.id, p]));
+  const result: Record<string, string> = { ...beads };
+
+  for (const [pinId, colorId] of Object.entries(beads)) {
+    const pin = board.pinById.get(pinId);
+    if (!pin || pin.neighbors.length < 3) continue;
+
+    let sameCount = 0;
+    const neighborCounts = new Map<string, number>();
+    let paintedNeighbors = 0;
+
+    for (const nId of pin.neighbors) {
+      const nColor = beads[nId];
+      if (!nColor) continue;
+      paintedNeighbors++;
+      if (nColor === colorId) {
+        sameCount++;
+      } else {
+        neighborCounts.set(nColor, (neighborCounts.get(nColor) ?? 0) + 1);
+      }
+    }
+
+    if (sameCount > 0 || paintedNeighbors < 3) continue;
+
+    let majorityColor = '';
+    let majorityCount = 0;
+    for (const [cId, cnt] of neighborCounts.entries()) {
+      if (cnt > majorityCount) {
+        majorityColor = cId;
+        majorityCount = cnt;
+      }
+    }
+
+    if (majorityCount < Math.ceil(paintedNeighbors * 0.75)) continue;
+
+    const currentEntry = byId.get(colorId);
+    const majorityEntry = byId.get(majorityColor);
+    if (!currentEntry || !majorityEntry) continue;
+
+    // Preserve intentional high-contrast details (e.g. black eye on white face: Delta E > 35)
+    if (deltaE2000(currentEntry.lab, majorityEntry.lab) <= 32) {
+      result[pinId] = majorityColor;
+    }
+  }
+
+  return result;
 }
 
 function applyDitheredMapping(
@@ -345,7 +682,6 @@ function applyDitheredMapping(
         targetRgb[2] += errB * weight;
       }
     } else {
-      // Generalized error diffusion onto forward neighbors for hex/circle/star boards
       const forwardNeighbors: Pin[] = [];
       for (const nId of pin.neighbors) {
         if (!working.has(nId)) continue;
@@ -394,6 +730,8 @@ export function convertImageToBeads(
   const cropOffsetX = clamp(options.cropOffsetX ?? 0, -1, 1);
   const cropOffsetY = clamp(options.cropOffsetY ?? 0, -1, 1);
   const samplingMode = options.samplingMode ?? 'area';
+  const autoTrim = options.autoTrim ?? false;
+  const cleanupIsolated = options.cleanupIsolated ?? false;
   const brightness = clamp(options.brightness ?? 0, -100, 100);
   const contrast = clamp(options.contrast ?? 0, -100, 100);
   const saturation = clamp(options.saturation ?? 0, -100, 100);
@@ -403,13 +741,42 @@ export function convertImageToBeads(
   const maxColors = Math.max(0, Math.round(options.maxColors ?? 0));
   const ditheringStrength = clamp(options.ditheringStrength ?? 0, 0, 1);
 
+  // Pre-detect background color when needed (used by auto-trim, smart sampling, and bg removal)
+  let detectedBackgroundHex: string | null = null;
+  let bgLab: LabColor | null = null;
+  let bgRgb: [number, number, number] | null = null;
+
+  if (backgroundMode === 'auto-corners') {
+    const detected = detectCornerBackground(image, alphaThreshold);
+    if (detected) {
+      detectedBackgroundHex = detected.hex;
+      bgLab = detected.lab;
+      bgRgb = detected.rgb;
+    }
+  } else if (
+    backgroundMode === 'color' &&
+    options.backgroundColorHex &&
+    isValidHexColor(options.backgroundColorHex)
+  ) {
+    const clean = options.backgroundColorHex.replace('#', '');
+    const value = Number.parseInt(clean, 16);
+    bgRgb = [(value >> 16) & 255, (value >> 8) & 255, value & 255];
+    bgLab = hexToLab(options.backgroundColorHex);
+    detectedBackgroundHex = options.backgroundColorHex.toUpperCase();
+  }
+
+  // Optional auto-trim of empty transparent/background margins
+  const subjectRect: SourceRect = autoTrim
+    ? computeSubjectBoundingRect(image, alphaThreshold, bgRgb, backgroundTolerance)
+    : { x: 0, y: 0, width: image.width, height: image.height };
+
   // Target bounding box in normalized bead units, centered on the board
   const maxRegionW = clamp(options.targetWidth ?? board.bounds.width, 1, board.bounds.width);
   const maxRegionH = clamp(options.targetHeight ?? board.bounds.height, 1, board.bounds.height);
 
   let regionW = maxRegionW;
   let regionH = maxRegionH;
-  const imgAspect = image.width / image.height;
+  const imgAspect = subjectRect.width / subjectRect.height;
   if (preserveAspectRatio) {
     const regionAspect = maxRegionW / maxRegionH;
     if (imgAspect > regionAspect) {
@@ -424,16 +791,17 @@ export function convertImageToBeads(
   const regionMinX = board.bounds.centerX - regionW / 2;
   const regionMinY = board.bounds.centerY - regionH / 2;
 
-  // Source crop window in source pixel coordinates
-  const srcViewW = image.width / cropZoom;
-  const srcViewH = image.height / cropZoom;
-  const maxShiftX = (image.width - srcViewW) / 2;
-  const maxShiftY = (image.height - srcViewH) / 2;
-  const srcOriginX = (image.width - srcViewW) / 2 + cropOffsetX * maxShiftX;
-  const srcOriginY = (image.height - srcViewH) / 2 + cropOffsetY * maxShiftY;
+  // Source crop window inside the subject rect
+  const srcViewW = subjectRect.width / cropZoom;
+  const srcViewH = subjectRect.height / cropZoom;
+  const maxShiftX = (subjectRect.width - srcViewW) / 2;
+  const maxShiftY = (subjectRect.height - srcViewH) / 2;
+  const srcOriginX = subjectRect.x + (subjectRect.width - srcViewW) / 2 + cropOffsetX * maxShiftX;
+  const srcOriginY = subjectRect.y + (subjectRect.height - srcViewH) / 2 + cropOffsetY * maxShiftY;
 
   const footprintW = srcViewW / regionW;
   const footprintH = srcViewH / regionH;
+  const bgRgbDistSq = Math.pow(Math.max(14, backgroundTolerance * 2.4), 2);
 
   // Stage 1 & 2: Sample each pin inside target region + apply brightness/contrast/saturation
   const sampled = new Map<string, SampledPixel>();
@@ -450,7 +818,9 @@ export function convertImageToBeads(
     const raw =
       samplingMode === 'nearest'
         ? sampleNearest(image, u, v)
-        : sampleArea(image, u, v, footprintW, footprintH);
+        : samplingMode === 'smart'
+          ? sampleSmart(image, u, v, footprintW, footprintH, alphaThreshold, bgRgb, bgRgbDistSq)
+          : sampleArea(image, u, v, footprintW, footprintH);
 
     if (raw.a < alphaThreshold) {
       continue;
@@ -460,20 +830,9 @@ export function convertImageToBeads(
   }
 
   // Stage 3: Optional background removal
-  let detectedBackgroundHex: string | null = null;
-  if (backgroundMode === 'auto-corners') {
-    const detected = detectCornerBackground(image, alphaThreshold);
-    if (detected) {
-      detectedBackgroundHex = detected.hex;
-      removeConnectedOuterBackground(board, sampled, detected.lab, backgroundTolerance);
-    }
-  } else if (
-    backgroundMode === 'color' &&
-    options.backgroundColorHex &&
-    isValidHexColor(options.backgroundColorHex)
-  ) {
-    const bgLab = hexToLab(options.backgroundColorHex);
-    detectedBackgroundHex = options.backgroundColorHex.toUpperCase();
+  if (backgroundMode === 'auto-corners' && bgLab) {
+    removeConnectedOuterBackground(board, sampled, bgLab, backgroundTolerance);
+  } else if (backgroundMode === 'color' && bgLab) {
     for (const [pinId, px] of Array.from(sampled.entries())) {
       if (deltaE2000(rgbToLab(px.r, px.g, px.b), bgLab) <= backgroundTolerance) {
         sampled.delete(pinId);
@@ -485,10 +844,10 @@ export function convertImageToBeads(
     return { beads: {}, totalBeads: 0, usedColorIds: [], detectedBackgroundHex };
   }
 
-  // Stage 4: Prepare palette & optional max-color reduction
+  // Stage 4: Prepare palette & optional salience-aware max-color reduction
   const preparedFull = preparePalette(paletteColors);
   const activePalette =
-    maxColors > 0 ? selectTopColors(sampled, preparedFull, maxColors) : preparedFull;
+    maxColors > 0 ? selectSalientColors(sampled, preparedFull, maxColors) : preparedFull;
 
   // Stage 5: Map to beads (direct CIEDE2000 or Floyd-Steinberg dithered)
   let beads: Record<string, string>;
@@ -500,6 +859,11 @@ export function convertImageToBeads(
       const match = findClosestPrepared(rgbToLab(px.r, px.g, px.b), activePalette);
       beads[pinId] = match.color.id;
     }
+  }
+
+  // Stage 6: Optional low-contrast isolated noise cleanup
+  if (cleanupIsolated) {
+    beads = cleanupIsolatedSpecks(board, beads, activePalette);
   }
 
   const usedSet = new Set(Object.values(beads));

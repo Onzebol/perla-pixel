@@ -191,6 +191,50 @@
   color: var(--accent);
 }
 
+.board-theme-picker {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.22rem 0.42rem;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--bg-panel);
+}
+
+.board-theme-dot {
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  border: 1.5px solid rgba(15, 23, 42, 0.24);
+  cursor: pointer;
+  padding: 0;
+  transition:
+    transform 0.12s ease,
+    box-shadow 0.12s ease;
+}
+
+.board-theme-dot:hover {
+  transform: scale(1.12);
+}
+
+.board-theme-dot.is-active {
+  border-color: var(--accent);
+  box-shadow:
+    0 0 0 2px #ffffff,
+    0 0 0 3.8px var(--accent);
+}
+
+.popover-theme-picker {
+  justify-content: center;
+  padding: 0.35rem 0.6rem;
+  gap: 0.55rem;
+}
+
+.popover-theme-picker .board-theme-dot {
+  width: 24px;
+  height: 24px;
+}
+
 .history-group {
   display: inline-flex;
   gap: 0.25rem;

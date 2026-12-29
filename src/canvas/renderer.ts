@@ -1,6 +1,6 @@
 import { getShapedBoardOutline, type BoardSpec, type Pin } from '../domain/boards';
 import { getContrastInk, type BeadColor } from '../domain/color';
-import type { BeadMap, SymmetryMode, ViewMode } from '../domain/drawing';
+import type { BeadMap, BoardBaseTheme, SymmetryMode, ViewMode } from '../domain/drawing';
 import { screenToWorld, worldToScreen, type Camera } from './camera';
 
 export interface TracingLayerOptions {
@@ -23,6 +23,7 @@ export interface RenderBoardOptions {
   readonly viewportWidth: number;
   readonly viewportHeight: number;
   readonly viewMode: ViewMode;
+  readonly boardTheme?: BoardBaseTheme;
   readonly showSymbols: boolean;
   readonly showGuides?: boolean;
   readonly symmetry: SymmetryMode;
@@ -38,10 +39,60 @@ export interface RenderBoardOptions {
   readonly tracingLayer?: TracingLayerOptions | null;
 }
 
-const BOARD_BASE_FILL = '#FBFDFE';
-const BOARD_BASE_STROKE = '#CBD5E1';
-const PIN_EMPTY_FILL = '#DCE4EE';
-const PIN_EMPTY_STROKE = '#B6C3D4';
+interface BoardThemePalette {
+  readonly baseFill: string;
+  readonly baseStroke: string;
+  readonly flatCellFill: string;
+  readonly flatCellStroke: string;
+  readonly pinEmptyFill: string;
+  readonly pinEmptyStroke: string;
+  readonly guideLine: string;
+  readonly beadRimStroke: string;
+}
+
+const BOARD_THEME_PALETTES: Readonly<Record<BoardBaseTheme, BoardThemePalette>> = {
+  light: {
+    baseFill: '#FBFDFE',
+    baseStroke: '#CBD5E1',
+    flatCellFill: '#F1F5F9',
+    flatCellStroke: '#DCE4EE',
+    pinEmptyFill: '#DCE4EE',
+    pinEmptyStroke: '#B6C3D4',
+    guideLine: 'rgba(15, 118, 110, 0.24)',
+    beadRimStroke: 'rgba(15, 23, 42, 0.18)',
+  },
+  neutral: {
+    baseFill: '#CFD8E3',
+    baseStroke: '#94A3B8',
+    flatCellFill: '#C2CDD9',
+    flatCellStroke: '#A5B4C6',
+    pinEmptyFill: '#ABB8C8',
+    pinEmptyStroke: '#8494A7',
+    guideLine: 'rgba(15, 118, 110, 0.32)',
+    beadRimStroke: 'rgba(15, 23, 42, 0.22)',
+  },
+  dark: {
+    baseFill: '#1E293B',
+    baseStroke: '#475569',
+    flatCellFill: '#273549',
+    flatCellStroke: '#3B4D66',
+    pinEmptyFill: '#334155',
+    pinEmptyStroke: '#526580',
+    guideLine: 'rgba(45, 212, 191, 0.34)',
+    beadRimStroke: 'rgba(255, 255, 255, 0.22)',
+  },
+  wood: {
+    baseFill: '#D9B99B',
+    baseStroke: '#A47E5C',
+    flatCellFill: '#CFA986',
+    flatCellStroke: '#B48B66',
+    pinEmptyFill: '#C09A76',
+    pinEmptyStroke: '#946F4E',
+    guideLine: 'rgba(124, 45, 18, 0.28)',
+    beadRimStroke: 'rgba(15, 23, 42, 0.22)',
+  },
+};
+
 const MULTI_PLATE_GUIDE_COLOR = '#0F766E';
 const SYMMETRY_AXIS_COLOR = 'rgba(15, 118, 110, 0.55)';
 
@@ -101,6 +152,7 @@ function drawOrganicShapedBackdrop(
   ctx: CanvasRenderingContext2D,
   board: BoardSpec,
   camera: Camera,
+  theme: BoardThemePalette,
 ) {
   const padRadiusPx = 0.78 * camera.scale;
   const drawnEdges = new Set<string>();
@@ -127,18 +179,23 @@ function drawOrganicShapedBackdrop(
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
   // Pass 1: outer rim + soft drop shadow
-  ctx.strokeStyle = BOARD_BASE_STROKE;
+  ctx.strokeStyle = theme.baseStroke;
   ctx.lineWidth = padRadiusPx * 2 + 3;
   ctx.stroke();
 
-  // Pass 2: seamless white plastic base interior covering inner seams
+  // Pass 2: seamless plastic base interior covering inner seams
   ctx.shadowColor = 'transparent';
-  ctx.strokeStyle = BOARD_BASE_FILL;
+  ctx.strokeStyle = theme.baseFill;
   ctx.lineWidth = padRadiusPx * 2;
   ctx.stroke();
 }
 
-function drawBoardBackdrop(ctx: CanvasRenderingContext2D, board: BoardSpec, camera: Camera) {
+function drawBoardBackdrop(
+  ctx: CanvasRenderingContext2D,
+  board: BoardSpec,
+  camera: Camera,
+  theme: BoardThemePalette,
+) {
   const { bounds } = board;
   const pad = 0.68;
   const topLeft = worldToScreen(camera, bounds.minX - pad, bounds.minY - pad);
@@ -147,11 +204,11 @@ function drawBoardBackdrop(ctx: CanvasRenderingContext2D, board: BoardSpec, came
   const h = bottomRight.y - topLeft.y;
 
   ctx.save();
-  ctx.shadowColor = 'rgba(15, 23, 42, 0.10)';
+  ctx.shadowColor = 'rgba(15, 23, 42, 0.12)';
   ctx.shadowBlur = 18;
   ctx.shadowOffsetY = 6;
-  ctx.fillStyle = BOARD_BASE_FILL;
-  ctx.strokeStyle = BOARD_BASE_STROKE;
+  ctx.fillStyle = theme.baseFill;
+  ctx.strokeStyle = theme.baseStroke;
   ctx.lineWidth = 1.5;
 
   const shapedOutline = getShapedBoardOutline(board);
@@ -165,7 +222,7 @@ function drawBoardBackdrop(ctx: CanvasRenderingContext2D, board: BoardSpec, came
     ctx.shadowColor = 'transparent';
     ctx.stroke();
   } else if (board.geometry === 'shaped') {
-    drawOrganicShapedBackdrop(ctx, board, camera);
+    drawOrganicShapedBackdrop(ctx, board, camera, theme);
   } else if (board.geometry === 'circle') {
     const center = worldToScreen(camera, bounds.centerX, bounds.centerY);
     const radius = (bounds.width / 2 + 0.35) * camera.scale;
@@ -200,10 +257,15 @@ function drawBoardBackdrop(ctx: CanvasRenderingContext2D, board: BoardSpec, came
   ctx.restore();
 }
 
-function drawCoordinateGuideLines(ctx: CanvasRenderingContext2D, board: BoardSpec, camera: Camera) {
+function drawCoordinateGuideLines(
+  ctx: CanvasRenderingContext2D,
+  board: BoardSpec,
+  camera: Camera,
+  theme: BoardThemePalette,
+) {
   const { bounds } = board;
   ctx.save();
-  ctx.strokeStyle = 'rgba(15, 118, 110, 0.24)';
+  ctx.strokeStyle = theme.guideLine;
   ctx.lineWidth = 1;
 
   if (board.cols !== undefined && board.rows !== undefined) {
@@ -487,16 +549,17 @@ function drawEmptyPin(
   viewMode: ViewMode,
   isRectangularGrid: boolean,
   hasTracingUnderlay: boolean,
+  theme: BoardThemePalette,
 ) {
   if (viewMode === 'flat') {
     if (isRectangularGrid) {
       const half = scale * 0.47;
       if (!hasTracingUnderlay) {
-        ctx.fillStyle = '#F1F5F9';
+        ctx.fillStyle = theme.flatCellFill;
         ctx.fillRect(sx - half, sy - half, half * 2, half * 2);
       }
       if (scale >= 8) {
-        ctx.strokeStyle = hasTracingUnderlay ? 'rgba(15, 23, 42, 0.22)' : '#DCE4EE';
+        ctx.strokeStyle = hasTracingUnderlay ? 'rgba(15, 23, 42, 0.22)' : theme.flatCellStroke;
         ctx.lineWidth = 1;
         ctx.strokeRect(sx - half, sy - half, half * 2, half * 2);
       }
@@ -504,11 +567,11 @@ function drawEmptyPin(
       ctx.beginPath();
       ctx.arc(sx, sy, Math.max(1.5, scale * 0.44), 0, Math.PI * 2);
       if (!hasTracingUnderlay) {
-        ctx.fillStyle = '#F1F5F9';
+        ctx.fillStyle = theme.flatCellFill;
         ctx.fill();
       }
       if (scale >= 8) {
-        ctx.strokeStyle = hasTracingUnderlay ? 'rgba(15, 23, 42, 0.22)' : '#DCE4EE';
+        ctx.strokeStyle = hasTracingUnderlay ? 'rgba(15, 23, 42, 0.22)' : theme.flatCellStroke;
         ctx.lineWidth = 1;
         ctx.stroke();
       }
@@ -519,10 +582,10 @@ function drawEmptyPin(
   const pegRadius = Math.max(1.4, scale * 0.16);
   ctx.beginPath();
   ctx.arc(sx, sy, pegRadius, 0, Math.PI * 2);
-  ctx.fillStyle = hasTracingUnderlay ? 'rgba(255, 255, 255, 0.65)' : PIN_EMPTY_FILL;
+  ctx.fillStyle = hasTracingUnderlay ? 'rgba(255, 255, 255, 0.65)' : theme.pinEmptyFill;
   ctx.fill();
   if (scale >= 12) {
-    ctx.strokeStyle = hasTracingUnderlay ? 'rgba(15, 23, 42, 0.32)' : PIN_EMPTY_STROKE;
+    ctx.strokeStyle = hasTracingUnderlay ? 'rgba(15, 23, 42, 0.32)' : theme.pinEmptyStroke;
     ctx.lineWidth = Math.max(0.8, scale * 0.03);
     ctx.stroke();
   }
@@ -537,6 +600,7 @@ function drawPaintedBead(
   viewMode: ViewMode,
   showSymbols: boolean,
   isRectangularGrid: boolean,
+  theme: BoardThemePalette,
 ) {
   if (viewMode === 'flat') {
     ctx.fillStyle = color.hex;
@@ -637,11 +701,10 @@ function drawPaintedBead(
       ctx.lineCap = 'round';
       ctx.stroke();
 
-      // Subtle outer contour so white beads remain crisp against white pegboard
+      // Subtle outer contour so light and dark beads remain crisp against any board background
       ctx.beginPath();
       ctx.arc(sx, sy, outerR, 0, Math.PI * 2);
-      ctx.strokeStyle =
-        color.finish === 'glow' ? 'rgba(132, 204, 22, 0.45)' : 'rgba(15, 23, 42, 0.18)';
+      ctx.strokeStyle = color.finish === 'glow' ? 'rgba(132, 204, 22, 0.45)' : theme.beadRimStroke;
       ctx.lineWidth = Math.max(0.75, scale * 0.025);
       ctx.stroke();
     }
@@ -651,7 +714,7 @@ function drawPaintedBead(
     if (scale >= 8) {
       ctx.beginPath();
       ctx.arc(sx, sy, holeR, 0, Math.PI * 2);
-      ctx.fillStyle = BOARD_BASE_FILL;
+      ctx.fillStyle = theme.baseFill;
       ctx.fill();
       if (scale >= 14) {
         ctx.strokeStyle = 'rgba(15, 23, 42, 0.25)';
@@ -717,6 +780,7 @@ export function renderBoard(ctx: CanvasRenderingContext2D, options: RenderBoardO
     viewportWidth,
     viewportHeight,
     viewMode,
+    boardTheme = 'light',
     showSymbols,
     showGuides = false,
     symmetry,
@@ -729,10 +793,12 @@ export function renderBoard(ctx: CanvasRenderingContext2D, options: RenderBoardO
     tracingLayer = null,
   } = options;
 
+  const theme = BOARD_THEME_PALETTES[boardTheme] ?? BOARD_THEME_PALETTES.light;
+
   ctx.clearRect(0, 0, viewportWidth, viewportHeight);
 
   // Pegboard tray
-  drawBoardBackdrop(ctx, board, camera);
+  drawBoardBackdrop(ctx, board, camera, theme);
 
   // Tracing reference image behind pegs and beads
   if (tracingLayer) {
@@ -741,7 +807,7 @@ export function renderBoard(ctx: CanvasRenderingContext2D, options: RenderBoardO
 
   // Optional 5x5 coordinate grid lines behind pins
   if (showGuides) {
-    drawCoordinateGuideLines(ctx, board, camera);
+    drawCoordinateGuideLines(ctx, board, camera, theme);
   }
 
   // Visible world bounds for culling on large boards
@@ -773,10 +839,10 @@ export function renderBoard(ctx: CanvasRenderingContext2D, options: RenderBoardO
       if (isDimmed) {
         ctx.save();
         ctx.globalAlpha = 0.16;
-        drawPaintedBead(ctx, sx, sy, scale, color, viewMode, false, isRectangularGrid);
+        drawPaintedBead(ctx, sx, sy, scale, color, viewMode, false, isRectangularGrid, theme);
         ctx.restore();
       } else {
-        drawPaintedBead(ctx, sx, sy, scale, color, viewMode, showSymbols, isRectangularGrid);
+        drawPaintedBead(ctx, sx, sy, scale, color, viewMode, showSymbols, isRectangularGrid, theme);
         if (isHighlighted && scale >= 8) {
           ctx.save();
           const factor = viewMode === 'ironed' ? 0.5 : viewMode === 'flat' ? 0.48 : 0.5;
@@ -791,10 +857,10 @@ export function renderBoard(ctx: CanvasRenderingContext2D, options: RenderBoardO
       if (highlightedColorId !== null) {
         ctx.save();
         ctx.globalAlpha = 0.45;
-        drawEmptyPin(ctx, sx, sy, scale, viewMode, isRectangularGrid, Boolean(tracingLayer));
+        drawEmptyPin(ctx, sx, sy, scale, viewMode, isRectangularGrid, Boolean(tracingLayer), theme);
         ctx.restore();
       } else {
-        drawEmptyPin(ctx, sx, sy, scale, viewMode, isRectangularGrid, Boolean(tracingLayer));
+        drawEmptyPin(ctx, sx, sy, scale, viewMode, isRectangularGrid, Boolean(tracingLayer), theme);
       }
     }
   }

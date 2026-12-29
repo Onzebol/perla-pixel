@@ -129,4 +129,69 @@ describe('domain/image — motor de conversión de imagen a abalorios', () => {
     expect(ditheredHex.totalBeads).toBe(169);
     expect([...ditheredHex.usedColorIds].sort()).toEqual(['01', '18']);
   });
+
+  it('autoTrim recorta márgenes transparentes amplios para aprovechar toda la placa', () => {
+    const board = createBoard({ kind: 'square-small' }); // 14x14
+    // Sprite rojo de 20x20 rodeado de márgenes transparentes en lienzo 100x100
+    const paddedSprite = makeImage(100, 100, (x, y) =>
+      x >= 40 && x < 60 && y >= 40 && y < 60 ? [214, 36, 46, 255] : [0, 0, 0, 0],
+    );
+
+    const withoutTrim = convertImageToBeads(paddedSprite, board, HAMA_MIDI_COLORS, {
+      samplingMode: 'smart',
+      autoTrim: false,
+    });
+    const withTrim = convertImageToBeads(paddedSprite, board, HAMA_MIDI_COLORS, {
+      samplingMode: 'smart',
+      autoTrim: true,
+    });
+
+    expect(withoutTrim.totalBeads).toBeLessThan(30);
+    expect(withTrim.totalBeads).toBeGreaterThan(150);
+  });
+
+  it('el modo smart preserva ojos oscuros pequeños que el promedio simple diluiría en blanco', () => {
+    const board = createBoard({ kind: 'square-small' }); // 14x14
+    // Cara blanca 56x56 (4x4 px por pivote) con un ojo negro de 2x2 px (25 % de la celda)
+    const faceWithEye = makeImage(56, 56, (x, y) => {
+      if (x >= 20 && x < 22 && y >= 20 && y < 22) {
+        return [18, 20, 24, 255]; // ojo negro
+      }
+      return [250, 250, 248, 255]; // cara blanca
+    });
+
+    const smartResult = convertImageToBeads(faceWithEye, board, HAMA_MIDI_COLORS, {
+      samplingMode: 'smart',
+    });
+    expect(smartResult.usedColorIds).toContain('18'); // Negro preservado
+
+    // También conserva el ojo negro al limitar maxColors gracias a la selección por saliencia
+    const triColorWithEye = makeImage(56, 56, (x, y) => {
+      if (x >= 20 && x < 22 && y >= 20 && y < 22) return [18, 20, 24, 255]; // ojo negro (1 cuenta)
+      if (x < 28) return [250, 250, 248, 255]; // blanco
+      if (y < 28) return [238, 111, 167, 255]; // rosa
+      return [251, 205, 230, 255]; // rosa pastel (muy cercano al rosa)
+    });
+    const salient = convertImageToBeads(triColorWithEye, board, HAMA_MIDI_COLORS, {
+      samplingMode: 'smart',
+      maxColors: 3,
+    });
+    expect(salient.usedColorIds).toContain('18');
+  });
+
+  it('cleanupIsolated suaviza motas de ruido de bajo contraste sin borrar ojos negros', () => {
+    const board = createBoard({ kind: 'square-small' }); // 14x14
+    const img = makeImage(14, 14, (x, y) => {
+      if (x === 3 && y === 3) return [236, 234, 228, 255]; // mota gris clarísima (bajo contraste sobre blanco)
+      if (x === 9 && y === 9) return [20, 20, 24, 255]; // ojo negro (alto contraste)
+      return [248, 248, 246, 255]; // fondo blanco
+    });
+
+    const cleaned = convertImageToBeads(img, board, HAMA_MIDI_COLORS, {
+      samplingMode: 'nearest',
+      cleanupIsolated: true,
+    });
+    expect(cleaned.beads['3,3']).toBe('01'); // mota limpiada a blanco
+    expect(cleaned.beads['9,9']).toBe('18'); // ojo negro intacto
+  });
 });

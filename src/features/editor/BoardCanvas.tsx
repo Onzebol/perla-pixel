@@ -51,6 +51,7 @@ export function BoardCanvas({ onOpenTracingModal }: BoardCanvasProps) {
   const shapeFilled = useEditorStore((s) => s.shapeFilled);
   const symmetry = useEditorStore((s) => s.symmetry);
   const viewMode = useEditorStore((s) => s.viewMode);
+  const boardTheme = useEditorStore((s) => s.boardTheme);
   const showSymbols = useEditorStore((s) => s.showSymbols);
   const showGuides = useEditorStore((s) => s.showGuides);
   const highlightDisconnected = useEditorStore((s) => s.highlightDisconnected);
@@ -326,6 +327,7 @@ export function BoardCanvas({ onOpenTracingModal }: BoardCanvasProps) {
       viewportWidth: viewport.width,
       viewportHeight: viewport.height,
       viewMode,
+      boardTheme,
       showSymbols,
       showGuides,
       symmetry,
@@ -352,6 +354,7 @@ export function BoardCanvas({ onOpenTracingModal }: BoardCanvasProps) {
     tool,
     tracingImage,
     viewMode,
+    boardTheme,
     viewport,
     warningPinIdsSet,
   ]);

@@ -343,4 +343,18 @@ describe('App — editor interactivo, selector de bases y paletas', () => {
     expect(useEditorStore.getState().board.pins).toHaveLength(189);
     expect(screen.getByRole('button', { name: /Tu placa real.*Gato/i })).toBeInTheDocument();
   });
+
+  it('permite cambiar el color de fondo de la base y abrir el conversor automático de imagen', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+
+    await user.click(screen.getByRole('button', { name: 'Base oscura' }));
+    expect(useEditorStore.getState().boardTheme).toBe('dark');
+    expect(window.localStorage.getItem('perla-pixel:board-theme')).toBe('dark');
+
+    await user.click(screen.getByRole('button', { name: 'Imagen' }));
+    expect(
+      screen.getByRole('dialog', { name: /Convertir imagen a abalorios/i }),
+    ).toBeInTheDocument();
+  });
 });

@@ -15,6 +15,19 @@ export type SymmetryMode = 'none' | 'horizontal' | 'vertical' | 'quad';
 
 export type ViewMode = 'realistic' | 'ironed' | 'flat';
 
+export type BoardBaseTheme = 'light' | 'neutral' | 'dark' | 'wood';
+
+export const BOARD_BASE_THEMES: ReadonlyArray<{
+  readonly id: BoardBaseTheme;
+  readonly label: string;
+  readonly swatchHex: string;
+}> = [
+  { id: 'light', label: 'Base blanca', swatchHex: '#FBFDFE' },
+  { id: 'neutral', label: 'Base gris suave', swatchHex: '#CBD5E1' },
+  { id: 'dark', label: 'Base oscura', swatchHex: '#1E293B' },
+  { id: 'wood', label: 'Base madera', swatchHex: '#D9B99B' },
+];
+
 export type BeadMap = Readonly<Record<string, string>>;
 
 const SYMMETRY_HIT_TOLERANCE = 0.3;

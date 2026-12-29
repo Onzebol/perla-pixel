@@ -12,12 +12,34 @@ import {
   rotateBeadsOnBoard,
   shiftBeadsOnBoard,
   type BeadMap,
+  type BoardBaseTheme,
   type DrawingTool,
   type SymmetryMode,
   type ViewMode,
 } from '../domain/drawing';
 
 const MAX_HISTORY_STEPS = 100;
+const BOARD_THEME_STORAGE_KEY = 'perla-pixel:board-theme';
+
+function loadPersistedBoardTheme(): BoardBaseTheme {
+  try {
+    const raw = window.localStorage.getItem(BOARD_THEME_STORAGE_KEY);
+    if (raw === 'light' || raw === 'neutral' || raw === 'dark' || raw === 'wood') {
+      return raw;
+    }
+  } catch {
+    // Ignore storage errors (SSR/tests/private mode)
+  }
+  return 'light';
+}
+
+function savePersistedBoardTheme(theme: BoardBaseTheme): void {
+  try {
+    window.localStorage.setItem(BOARD_THEME_STORAGE_KEY, theme);
+  } catch {
+    // Ignore storage errors
+  }
+}
 
 function beadMapsEqual(a: BeadMap, b: BeadMap): boolean {
   const keysA = Object.keys(a);
@@ -69,6 +91,7 @@ export interface EditorState {
   shapeFilled: boolean;
   symmetry: SymmetryMode;
   viewMode: ViewMode;
+  boardTheme: BoardBaseTheme;
   showSymbols: boolean;
   showGuides: boolean;
   highlightDisconnected: boolean;
@@ -81,6 +104,7 @@ export interface EditorState {
   setShapeFilled: (filled: boolean) => void;
   setSymmetry: (symmetry: SymmetryMode) => void;
   setViewMode: (viewMode: ViewMode) => void;
+  setBoardTheme: (boardTheme: BoardBaseTheme) => void;
   setShowSymbols: (show: boolean) => void;
   setShowGuides: (show: boolean) => void;
   setHighlightDisconnected: (highlight: boolean) => void;
@@ -130,6 +154,7 @@ function createInitialState() {
     shapeFilled: false,
     symmetry: 'none' as SymmetryMode,
     viewMode: 'realistic' as ViewMode,
+    boardTheme: loadPersistedBoardTheme(),
     showSymbols: false,
     showGuides: false,
     highlightDisconnected: false,
@@ -147,6 +172,10 @@ export const useEditorStore = create<EditorState>((set, get) => ({
   setShapeFilled: (shapeFilled) => set({ shapeFilled }),
   setSymmetry: (symmetry) => set({ symmetry }),
   setViewMode: (viewMode) => set({ viewMode }),
+  setBoardTheme: (boardTheme) => {
+    savePersistedBoardTheme(boardTheme);
+    set({ boardTheme });
+  },
   setShowSymbols: (showSymbols) => set({ showSymbols }),
   setShowGuides: (showGuides) => set({ showGuides }),
   setHighlightDisconnected: (highlightDisconnected) => set({ highlightDisconnected }),

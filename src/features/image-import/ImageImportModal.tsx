@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { fitBoardToViewport, renderBoard } from '../../canvas';
 import {
   convertImageToBeads,
@@ -12,6 +12,7 @@ import {
   useEditorStore,
   usePaletteStore,
 } from '../../store';
+import { extractClipboardImage } from '../tracing';
 import { loadImageFile, type LoadedImage } from './imageLoader';
 
 interface ImageImportModalProps {
@@ -27,6 +28,7 @@ export function ImageImportModal({ open, onClose }: ImageImportModalProps) {
 function ImageImportDialog({ onClose }: { readonly onClose: () => void }) {
   const board = useEditorStore((s) => s.board);
   const viewMode = useEditorStore((s) => s.viewMode);
+  const boardTheme = useEditorStore((s) => s.boardTheme);
   const showSymbols = useEditorStore((s) => s.showSymbols);
   const loadBeads = useEditorStore((s) => s.loadBeads);
 
@@ -55,16 +57,18 @@ function ImageImportDialog({ onClose }: { readonly onClose: () => void }) {
   const [isDraggingFile, setIsDraggingFile] = useState(false);
   const [compareOriginal, setCompareOriginal] = useState(false);
 
-  // Conversion parameters
+  // Conversion parameters (defaults tuned for clean drawings, emojis and sprites)
   const [targetSpan, setTargetSpan] = useState<number>(maxBoardSpan);
   const [cropZoom, setCropZoom] = useState<number>(1);
   const [cropOffsetX, setCropOffsetX] = useState<number>(0);
   const [cropOffsetY, setCropOffsetY] = useState<number>(0);
-  const [samplingMode, setSamplingMode] = useState<SamplingMode>('area');
+  const [samplingMode, setSamplingMode] = useState<SamplingMode>('smart');
+  const [autoTrim, setAutoTrim] = useState<boolean>(true);
+  const [cleanupIsolated, setCleanupIsolated] = useState<boolean>(false);
   const [onlyAvailable, setOnlyAvailable] = useState<boolean>(storeOnlyAvailable);
   const [maxColors, setMaxColors] = useState<number>(0);
   const [ditheringPercent, setDitheringPercent] = useState<number>(0);
-  const [backgroundMode, setBackgroundMode] = useState<BackgroundRemovalMode>('alpha');
+  const [backgroundMode, setBackgroundMode] = useState<BackgroundRemovalMode>('auto-corners');
   const [backgroundColorHex, setBackgroundColorHex] = useState<string>('#FFFFFF');
   const [backgroundTolerance, setBackgroundTolerance] = useState<number>(18);
   const [brightness, setBrightness] = useState<number>(0);
@@ -74,13 +78,39 @@ function ImageImportDialog({ onClose }: { readonly onClose: () => void }) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const previewCanvasRef = useRef<HTMLCanvasElement | null>(null);
 
+  const handleFileSelected = useCallback(
+    async (file: File | null | undefined) => {
+      if (!file) return;
+      setError(null);
+      try {
+        const loaded = await loadImageFile(file);
+        setLoadedImage(loaded);
+        setTargetSpan(maxBoardSpan);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'No se pudo cargar la imagen.');
+      }
+    },
+    [maxBoardSpan],
+  );
+
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
+    const onPaste = (e: ClipboardEvent) => {
+      const extracted = extractClipboardImage(e.clipboardData);
+      if (extracted && extracted.kind === 'file') {
+        e.preventDefault();
+        void handleFileSelected(extracted.file);
+      }
+    };
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [onClose]);
+    window.addEventListener('paste', onPaste);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('paste', onPaste);
+    };
+  }, [handleFileSelected, onClose]);
 
   const candidatePalette = useMemo(() => {
     if (!onlyAvailable) return activePalette.colors;
@@ -98,6 +128,8 @@ function ImageImportDialog({ onClose }: { readonly onClose: () => void }) {
       cropOffsetX,
       cropOffsetY,
       samplingMode,
+      autoTrim,
+      cleanupIsolated,
       brightness,
       contrast,
       saturation,
@@ -108,12 +140,14 @@ function ImageImportDialog({ onClose }: { readonly onClose: () => void }) {
       ditheringStrength: ditheringPercent / 100,
     });
   }, [
+    autoTrim,
     backgroundColorHex,
     backgroundMode,
     backgroundTolerance,
     board,
     brightness,
     candidatePalette,
+    cleanupIsolated,
     contrast,
     cropOffsetX,
     cropOffsetY,
@@ -163,20 +197,44 @@ function ImageImportDialog({ onClose }: { readonly onClose: () => void }) {
       viewportWidth: cssWidth,
       viewportHeight: cssHeight,
       viewMode,
+      boardTheme,
       showSymbols,
       symmetry: 'none',
     });
-  }, [board, colorMap, compareOriginal, conversion, showSymbols, viewMode]);
+  }, [board, boardTheme, colorMap, compareOriginal, conversion, showSymbols, viewMode]);
 
-  const handleFileSelected = async (file: File | null | undefined) => {
-    if (!file) return;
-    setError(null);
-    try {
-      const loaded = await loadImageFile(file);
-      setLoadedImage(loaded);
-      setTargetSpan(maxBoardSpan);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'No se pudo cargar la imagen.');
+  const applyStylePreset = (preset: 'drawing' | 'pixel' | 'photo') => {
+    if (preset === 'drawing') {
+      setSamplingMode('smart');
+      setAutoTrim(true);
+      setCleanupIsolated(false);
+      setBackgroundMode('auto-corners');
+      setBackgroundTolerance(18);
+      setDitheringPercent(0);
+      setMaxColors(0);
+      setContrast(8);
+      setSaturation(12);
+      setBrightness(0);
+    } else if (preset === 'pixel') {
+      setSamplingMode('nearest');
+      setAutoTrim(true);
+      setCleanupIsolated(false);
+      setBackgroundMode('alpha');
+      setDitheringPercent(0);
+      setMaxColors(0);
+      setContrast(0);
+      setSaturation(0);
+      setBrightness(0);
+    } else {
+      setSamplingMode('area');
+      setAutoTrim(false);
+      setCleanupIsolated(true);
+      setBackgroundMode('alpha');
+      setDitheringPercent(30);
+      setMaxColors(12);
+      setContrast(8);
+      setSaturation(10);
+      setBrightness(0);
     }
   };
 
@@ -184,10 +242,13 @@ function ImageImportDialog({ onClose }: { readonly onClose: () => void }) {
     setCropZoom(1);
     setCropOffsetX(0);
     setCropOffsetY(0);
+    setSamplingMode('smart');
+    setAutoTrim(true);
+    setCleanupIsolated(false);
     setBrightness(0);
     setContrast(0);
     setSaturation(0);
-    setBackgroundMode('alpha');
+    setBackgroundMode('auto-corners');
     setBackgroundTolerance(18);
     setMaxColors(0);
     setDitheringPercent(0);
@@ -277,10 +338,10 @@ function ImageImportDialog({ onClose }: { readonly onClose: () => void }) {
             <div className="dropzone-badge" aria-hidden="true">
               PNG · JPG · WebP · GIF
             </div>
-            <h3>Arrastra una foto o dibujo aquí</h3>
+            <h3>Arrastra, selecciona o pega (Ctrl+V) una imagen aquí</h3>
             <p>
-              Tu imagen nunca se sube a ningún servidor. Podrás recortarla, reducir el número de
-              abalorios y retocarla a mano en el editor.
+              Tu imagen nunca se sube a ningún servidor. Se recortan los márgenes vacíos y se
+              conservan ojos y detalles antes de pasarla al editor.
             </p>
             <button
               type="button"
@@ -465,6 +526,51 @@ function ImageImportDialog({ onClose }: { readonly onClose: () => void }) {
               </section>
 
               <section className="import-control-group">
+                <span className="section-label">Ajuste rápido según tipo de imagen</span>
+                <div className="preset-chips">
+                  <button
+                    type="button"
+                    className={`preset-chip ${samplingMode === 'smart' ? 'is-selected-chip' : ''}`}
+                    onClick={() => applyStylePreset('drawing')}
+                  >
+                    Dibujo / Emoji
+                  </button>
+                  <button
+                    type="button"
+                    className={`preset-chip ${samplingMode === 'nearest' ? 'is-selected-chip' : ''}`}
+                    onClick={() => applyStylePreset('pixel')}
+                  >
+                    Pixel art
+                  </button>
+                  <button
+                    type="button"
+                    className={`preset-chip ${samplingMode === 'area' ? 'is-selected-chip' : ''}`}
+                    onClick={() => applyStylePreset('photo')}
+                  >
+                    Foto
+                  </button>
+                </div>
+
+                <label className="inventory-filter-check">
+                  <input
+                    type="checkbox"
+                    checked={autoTrim}
+                    onChange={(e) => setAutoTrim(e.target.checked)}
+                  />
+                  <span>Recortar márgenes vacíos automáticamente</span>
+                </label>
+
+                <label className="inventory-filter-check">
+                  <input
+                    type="checkbox"
+                    checked={cleanupIsolated}
+                    onChange={(e) => setCleanupIsolated(e.target.checked)}
+                  />
+                  <span>Limpiar cuentas de ruido sueltas</span>
+                </label>
+              </section>
+
+              <section className="import-control-group">
                 <span className="section-label">Paleta y estilo</span>
                 <label className="inventory-filter-check">
                   <input
@@ -481,17 +587,24 @@ function ImageImportDialog({ onClose }: { readonly onClose: () => void }) {
                 <div className="segmented-control" role="group" aria-label="Modo de muestreo">
                   <button
                     type="button"
+                    className={`segmented-btn ${samplingMode === 'smart' ? 'is-active' : ''}`}
+                    onClick={() => setSamplingMode('smart')}
+                  >
+                    Inteligente
+                  </button>
+                  <button
+                    type="button"
                     className={`segmented-btn ${samplingMode === 'area' ? 'is-active' : ''}`}
                     onClick={() => setSamplingMode('area')}
                   >
-                    Foto (promedio)
+                    Promedio
                   </button>
                   <button
                     type="button"
                     className={`segmented-btn ${samplingMode === 'nearest' ? 'is-active' : ''}`}
                     onClick={() => setSamplingMode('nearest')}
                   >
-                    Pixel art (nítido)
+                    Pixel art
                   </button>
                 </div>
 

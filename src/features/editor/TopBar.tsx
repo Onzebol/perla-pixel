@@ -5,7 +5,7 @@ import {
   getPhysicalDimensions,
   isOwnedBoardKind,
 } from '../../domain/boards';
-import type { ViewMode } from '../../domain/drawing';
+import { BOARD_BASE_THEMES, type ViewMode } from '../../domain/drawing';
 import { useEditorStore, useTracingStore } from '../../store';
 import { usePwaInstall } from '../pwa';
 import {
@@ -23,6 +23,7 @@ import {
 interface TopBarProps {
   readonly onOpenBoardPicker: () => void;
   readonly onOpenProjects: () => void;
+  readonly onOpenImageImport: () => void;
   readonly onOpenTracing: () => void;
   readonly onOpenExport: () => void;
   readonly onRequestClear: () => void;
@@ -37,6 +38,7 @@ const VIEW_MODES: ReadonlyArray<{ id: ViewMode; label: string }> = [
 export function TopBar({
   onOpenBoardPicker,
   onOpenProjects,
+  onOpenImageImport,
   onOpenTracing,
   onOpenExport,
   onRequestClear,
@@ -45,6 +47,7 @@ export function TopBar({
   const beadSize = useEditorStore((s) => s.beadSize);
   const beadCount = useEditorStore((s) => Object.keys(s.beads).length);
   const viewMode = useEditorStore((s) => s.viewMode);
+  const boardTheme = useEditorStore((s) => s.boardTheme);
   const showSymbols = useEditorStore((s) => s.showSymbols);
   const showGuides = useEditorStore((s) => s.showGuides);
   const canUndo = useEditorStore((s) => s.past.length > 0);
@@ -53,6 +56,7 @@ export function TopBar({
   const isAdjustingTracing = useTracingStore((s) => s.isAdjusting);
 
   const setViewMode = useEditorStore((s) => s.setViewMode);
+  const setBoardTheme = useEditorStore((s) => s.setBoardTheme);
   const setShowSymbols = useEditorStore((s) => s.setShowSymbols);
   const setShowGuides = useEditorStore((s) => s.setShowGuides);
   const undo = useEditorStore((s) => s.undo);
@@ -152,6 +156,21 @@ export function TopBar({
         >
           Guías 5×5
         </button>
+
+        <div className="board-theme-picker" role="group" aria-label="Color de fondo de la base">
+          {BOARD_BASE_THEMES.map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              className={`board-theme-dot ${boardTheme === t.id ? 'is-active' : ''}`}
+              aria-label={t.label}
+              aria-pressed={boardTheme === t.id}
+              title={`Cambiar fondo: ${t.label}`}
+              style={{ backgroundColor: t.swatchHex }}
+              onClick={() => setBoardTheme(t.id)}
+            />
+          ))}
+        </div>
       </div>
 
       <div className="top-bar-right">
@@ -163,6 +182,16 @@ export function TopBar({
         >
           <FolderIcon className="btn-icon" />
           <span className="import-trigger-label">Proyectos</span>
+        </button>
+
+        <button
+          type="button"
+          className="import-trigger-btn"
+          title="Convertir una imagen o foto automáticamente en abalorios"
+          onClick={onOpenImageImport}
+        >
+          <ImageImportIcon className="btn-icon" />
+          <span className="import-trigger-label">Imagen</span>
         </button>
 
         <button
@@ -266,6 +295,25 @@ export function TopBar({
               >
                 {showGuides ? 'Ocultar coordenadas y guías 5×5' : 'Mostrar coordenadas y guías 5×5'}
               </button>
+              <span className="popover-label">Color de fondo de la base</span>
+              <div
+                className="board-theme-picker popover-theme-picker"
+                role="group"
+                aria-label="Color de fondo de la base en móvil"
+              >
+                {BOARD_BASE_THEMES.map((t) => (
+                  <button
+                    key={t.id}
+                    type="button"
+                    className={`board-theme-dot ${boardTheme === t.id ? 'is-active' : ''}`}
+                    aria-label={t.label}
+                    aria-pressed={boardTheme === t.id}
+                    title={t.label}
+                    style={{ backgroundColor: t.swatchHex }}
+                    onClick={() => setBoardTheme(t.id)}
+                  />
+                ))}
+              </div>
             </div>
           )}
         </div>

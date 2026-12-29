@@ -19,6 +19,7 @@ import {
   TopBar,
 } from './features/editor';
 import { ExportPrintModal, ProjectsModal } from './features/export-print';
+import { ImageImportModal } from './features/image-import';
 import { PaletteManagerModal } from './features/palette';
 import { PwaUpdateToast, useWakeLock } from './features/pwa';
 import {
@@ -140,6 +141,7 @@ export function App() {
   const [initialBoot] = useState<InitialShareBoot>(consumeInitialBootState);
   const [boardPickerOpen, setBoardPickerOpen] = useState(false);
   const [projectsModalOpen, setProjectsModalOpen] = useState(false);
+  const [imageImportModalOpen, setImageImportModalOpen] = useState(false);
   const [tracingModalOpen, setTracingModalOpen] = useState(false);
   const [exportModalOpen, setExportModalOpen] = useState(false);
   const [pixelTextModalOpen, setPixelTextModalOpen] = useState(false);
@@ -289,6 +291,7 @@ export function App() {
         !e.altKey &&
         !boardPickerOpen &&
         !projectsModalOpen &&
+        !imageImportModalOpen &&
         !tracingModalOpen &&
         !exportModalOpen &&
         !pixelTextModalOpen &&
@@ -337,6 +340,7 @@ export function App() {
     boardPickerOpen,
     clearConfirmOpen,
     exportModalOpen,
+    imageImportModalOpen,
     paletteManagerTab,
     pendingSharedProject,
     pixelTextModalOpen,
@@ -350,6 +354,7 @@ export function App() {
       if (
         boardPickerOpen ||
         projectsModalOpen ||
+        imageImportModalOpen ||
         tracingModalOpen ||
         exportModalOpen ||
         pixelTextModalOpen ||
@@ -397,6 +402,7 @@ export function App() {
     boardPickerOpen,
     clearConfirmOpen,
     exportModalOpen,
+    imageImportModalOpen,
     paletteManagerTab,
     pendingSharedProject,
     pixelTextModalOpen,
@@ -409,6 +415,7 @@ export function App() {
       <TopBar
         onOpenBoardPicker={() => setBoardPickerOpen(true)}
         onOpenProjects={() => setProjectsModalOpen(true)}
+        onOpenImageImport={() => setImageImportModalOpen(true)}
         onOpenTracing={handleOpenTracing}
         onOpenExport={() => setExportModalOpen(true)}
         onRequestClear={() => setClearConfirmOpen(true)}
@@ -423,6 +430,11 @@ export function App() {
       <BoardPickerModal open={boardPickerOpen} onClose={() => setBoardPickerOpen(false)} />
 
       <ProjectsModal open={projectsModalOpen} onClose={() => setProjectsModalOpen(false)} />
+
+      <ImageImportModal
+        open={imageImportModalOpen}
+        onClose={() => setImageImportModalOpen(false)}
+      />
 
       <TracingImageModal open={tracingModalOpen} onClose={() => setTracingModalOpen(false)} />
 
