@@ -3,6 +3,7 @@ import './App.css';
 import type { DrawingTool } from './domain/drawing';
 import { BoardPickerModal } from './features/board-picker';
 import { BoardCanvas, ConfirmDialog, EditorToolbar, PaletteDock, TopBar } from './features/editor';
+import { PwaUpdateToast } from './features/pwa';
 import { useEditorStore } from './store';
 
 const TOOL_SHORTCUTS: Record<string, DrawingTool> = {
@@ -100,6 +101,8 @@ export function App() {
           },
         ]}
       />
+
+      <PwaUpdateToast />
     </div>
   );
 }

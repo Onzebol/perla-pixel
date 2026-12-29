@@ -1,7 +1,8 @@
 import { BEAD_SIZE_LABELS, formatDimensionsCm, getPhysicalDimensions } from '../../domain/boards';
 import type { ViewMode } from '../../domain/drawing';
 import { useEditorStore } from '../../store';
-import { GridBoardIcon, RedoIcon, TrashIcon, UndoIcon } from './Icons';
+import { usePwaInstall } from '../pwa';
+import { GridBoardIcon, InstallAppIcon, RedoIcon, TrashIcon, UndoIcon } from './Icons';
 
 interface TopBarProps {
   readonly onOpenBoardPicker: () => void;
@@ -27,14 +28,16 @@ export function TopBar({ onOpenBoardPicker, onRequestClear }: TopBarProps) {
   const setShowSymbols = useEditorStore((s) => s.setShowSymbols);
   const undo = useEditorStore((s) => s.undo);
   const redo = useEditorStore((s) => s.redo);
+  const { canInstall, promptInstall } = usePwaInstall();
 
   const dimsLabel = formatDimensionsCm(getPhysicalDimensions(board, beadSize));
+  const logoSrc = `${import.meta.env.BASE_URL}favicon.svg`;
 
   return (
     <header className="top-bar">
       <div className="top-bar-left">
         <div className="brand-lockup">
-          <span className="brand-bead" aria-hidden="true" />
+          <img src={logoSrc} alt="" className="brand-icon" width={30} height={30} />
           <h1 className="brand-title">Perla Pixel</h1>
         </div>
 
@@ -81,6 +84,20 @@ export function TopBar({ onOpenBoardPicker, onRequestClear }: TopBarProps) {
       </div>
 
       <div className="top-bar-right">
+        {canInstall && (
+          <button
+            type="button"
+            className="install-app-btn"
+            title="Instalar Perla Pixel como aplicación"
+            onClick={() => {
+              void promptInstall();
+            }}
+          >
+            <InstallAppIcon className="btn-icon" />
+            <span>Instalar</span>
+          </button>
+        )}
+
         <div className="history-group" role="group" aria-label="Historial">
           <button
             type="button"

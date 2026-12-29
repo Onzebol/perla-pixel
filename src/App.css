@@ -34,18 +34,31 @@
   padding-right: 0.35rem;
 }
 
-.brand-bead {
-  width: 28px;
-  height: 28px;
-  border-radius: 50%;
-  background: radial-gradient(
-    circle at 50% 50%,
-    var(--bg-panel) 0 28%,
-    #0f766e 30% 66%,
-    #0b5852 100%
-  );
-  box-shadow: inset 0 2px 3px rgba(255, 255, 255, 0.35);
+.brand-icon {
+  width: 30px;
+  height: 30px;
+  display: block;
   flex-shrink: 0;
+}
+
+.install-app-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  height: 34px;
+  padding: 0 0.72rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.install-app-btn:hover {
+  background: var(--accent);
+  color: #ffffff;
 }
 
 .brand-title {
@@ -876,6 +889,48 @@
 
 .btn-danger:hover {
   background: #a51818;
+}
+
+.btn-sm {
+  padding: 0.36rem 0.72rem;
+  font-size: 0.8rem;
+}
+
+/* ── PWA update toast ────────────────────────────────────────────────────── */
+
+.pwa-toast {
+  position: fixed;
+  left: 50%;
+  bottom: 1.15rem;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  max-width: calc(100vw - 2rem);
+  padding: 0.75rem 1rem;
+  background: var(--bg-panel);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  box-shadow: 0 12px 28px rgba(15, 23, 42, 0.18);
+  z-index: 60;
+}
+
+.pwa-toast-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  font-size: 0.82rem;
+}
+
+.pwa-toast-copy span {
+  color: var(--ink-muted);
+}
+
+.pwa-toast-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  flex-shrink: 0;
 }
 
 /* ── Responsive ──────────────────────────────────────────────────────────── */
