@@ -1,0 +1,485 @@
+import type { BoardSpec, Pin } from '../domain/boards';
+import { getContrastInk, type BeadColor } from '../domain/color';
+import type { BeadMap, SymmetryMode, ViewMode } from '../domain/drawing';
+import { screenToWorld, worldToScreen, type Camera } from './camera';
+
+export interface RenderBoardOptions {
+  readonly board: BoardSpec;
+  readonly beads: BeadMap;
+  readonly palette: ReadonlyMap<string, BeadColor>;
+  readonly camera: Camera;
+  readonly viewportWidth: number;
+  readonly viewportHeight: number;
+  readonly viewMode: ViewMode;
+  readonly showSymbols: boolean;
+  readonly symmetry: SymmetryMode;
+  readonly hoverPins?: readonly Pin[];
+  readonly previewPinIds?: readonly string[];
+  readonly previewColorHex?: string | null;
+  readonly isEraserActive?: boolean;
+}
+
+const BOARD_BASE_FILL = '#FBFDFE';
+const BOARD_BASE_STROKE = '#CBD5E1';
+const PIN_EMPTY_FILL = '#DCE4EE';
+const PIN_EMPTY_STROKE = '#B6C3D4';
+const MULTI_PLATE_GUIDE_COLOR = '#0F766E';
+const SYMMETRY_AXIS_COLOR = 'rgba(15, 118, 110, 0.55)';
+
+function drawRoundedRectPath(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  r: number,
+) {
+  const radius = Math.min(r, w / 2, h / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + radius, y);
+  ctx.lineTo(x + w - radius, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + radius);
+  ctx.lineTo(x + w, y + h - radius);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - radius, y + h);
+  ctx.lineTo(x + radius, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - radius);
+  ctx.lineTo(x, y + radius);
+  ctx.quadraticCurveTo(x, y, x + radius, y);
+  ctx.closePath();
+}
+
+function drawBoardBackdrop(ctx: CanvasRenderingContext2D, board: BoardSpec, camera: Camera) {
+  const { bounds } = board;
+  const pad = 0.68;
+  const topLeft = worldToScreen(camera, bounds.minX - pad, bounds.minY - pad);
+  const bottomRight = worldToScreen(camera, bounds.maxX + pad, bounds.maxY + pad);
+  const w = bottomRight.x - topLeft.x;
+  const h = bottomRight.y - topLeft.y;
+
+  ctx.save();
+  ctx.shadowColor = 'rgba(15, 23, 42, 0.10)';
+  ctx.shadowBlur = 18;
+  ctx.shadowOffsetY = 6;
+  ctx.fillStyle = BOARD_BASE_FILL;
+  ctx.strokeStyle = BOARD_BASE_STROKE;
+  ctx.lineWidth = 1.5;
+
+  if (board.geometry === 'circle') {
+    const center = worldToScreen(camera, bounds.centerX, bounds.centerY);
+    const radius = (bounds.width / 2 + 0.35) * camera.scale;
+    ctx.beginPath();
+    ctx.arc(center.x, center.y, radius, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.shadowColor = 'transparent';
+    ctx.stroke();
+  } else if (board.geometry === 'hex') {
+    const center = worldToScreen(camera, bounds.centerX, bounds.centerY);
+    const rOuter = (bounds.width / 2 + 0.45) * camera.scale;
+    ctx.beginPath();
+    for (let i = 0; i < 6; i++) {
+      const angle = (Math.PI / 3) * i;
+      const vx = center.x + rOuter * Math.cos(angle);
+      const vy = center.y + rOuter * Math.sin(angle);
+      if (i === 0) ctx.moveTo(vx, vy);
+      else ctx.lineTo(vx, vy);
+    }
+    ctx.closePath();
+    ctx.fill();
+    ctx.shadowColor = 'transparent';
+    ctx.stroke();
+  } else {
+    const cornerRadius = Math.min(20, Math.max(8, camera.scale * 0.45));
+    drawRoundedRectPath(ctx, topLeft.x, topLeft.y, w, h, cornerRadius);
+    ctx.fill();
+    ctx.shadowColor = 'transparent';
+    ctx.stroke();
+  }
+
+  ctx.restore();
+}
+
+function drawMultiPlateGuides(ctx: CanvasRenderingContext2D, board: BoardSpec, camera: Camera) {
+  if (!board.plateSize || !board.platesX || !board.platesY) return;
+  if (board.platesX <= 1 && board.platesY <= 1) return;
+
+  const { plateSize, platesX, platesY, bounds } = board;
+  const top = worldToScreen(camera, bounds.minX - 0.5, bounds.minY - 0.5).y;
+  const bottom = worldToScreen(camera, bounds.maxX + 0.5, bounds.maxY + 0.5).y;
+  const left = worldToScreen(camera, bounds.minX - 0.5, bounds.minY - 0.5).x;
+  const right = worldToScreen(camera, bounds.maxX + 0.5, bounds.maxY + 0.5).x;
+
+  ctx.save();
+  ctx.strokeStyle = MULTI_PLATE_GUIDE_COLOR;
+  ctx.lineWidth = Math.max(1.5, Math.min(3, camera.scale * 0.08));
+  ctx.setLineDash([6, 4]);
+
+  for (let px = 1; px < platesX; px++) {
+    const sx = worldToScreen(camera, px * plateSize - 0.5, 0).x;
+    ctx.beginPath();
+    ctx.moveTo(sx, top);
+    ctx.lineTo(sx, bottom);
+    ctx.stroke();
+  }
+
+  for (let py = 1; py < platesY; py++) {
+    const sy = worldToScreen(camera, 0, py * plateSize - 0.5).y;
+    ctx.beginPath();
+    ctx.moveTo(left, sy);
+    ctx.lineTo(right, sy);
+    ctx.stroke();
+  }
+
+  ctx.setLineDash([]);
+
+  // Subtle plate index badges when zoomed enough
+  if (camera.scale >= 6) {
+    ctx.font = '600 11px system-ui, -apple-system, sans-serif';
+    ctx.fillStyle = 'rgba(15, 118, 110, 0.72)';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    for (let py = 0; py < platesY; py++) {
+      for (let px = 0; px < platesX; px++) {
+        const corner = worldToScreen(camera, px * plateSize - 0.35, py * plateSize - 0.35);
+        ctx.fillText(`Placa ${px + 1}·${py + 1}`, corner.x + 4, corner.y + 3);
+      }
+    }
+  }
+
+  ctx.restore();
+}
+
+function drawSymmetryAxes(
+  ctx: CanvasRenderingContext2D,
+  board: BoardSpec,
+  camera: Camera,
+  symmetry: SymmetryMode,
+) {
+  if (symmetry === 'none') return;
+
+  const { bounds } = board;
+  const pad = 0.7;
+  const topLeft = worldToScreen(camera, bounds.minX - pad, bounds.minY - pad);
+  const bottomRight = worldToScreen(camera, bounds.maxX + pad, bounds.maxY + pad);
+  const center = worldToScreen(camera, bounds.centerX, bounds.centerY);
+
+  ctx.save();
+  ctx.strokeStyle = SYMMETRY_AXIS_COLOR;
+  ctx.lineWidth = 1.5;
+  ctx.setLineDash([5, 5]);
+
+  if (symmetry === 'horizontal' || symmetry === 'quad') {
+    ctx.beginPath();
+    ctx.moveTo(center.x, topLeft.y);
+    ctx.lineTo(center.x, bottomRight.y);
+    ctx.stroke();
+  }
+
+  if (symmetry === 'vertical' || symmetry === 'quad') {
+    ctx.beginPath();
+    ctx.moveTo(topLeft.x, center.y);
+    ctx.lineTo(bottomRight.x, center.y);
+    ctx.stroke();
+  }
+
+  ctx.restore();
+}
+
+function drawEmptyPin(
+  ctx: CanvasRenderingContext2D,
+  sx: number,
+  sy: number,
+  scale: number,
+  viewMode: ViewMode,
+  isRectangularGrid: boolean,
+) {
+  if (viewMode === 'flat') {
+    if (isRectangularGrid) {
+      const half = scale * 0.47;
+      ctx.fillStyle = '#F1F5F9';
+      ctx.fillRect(sx - half, sy - half, half * 2, half * 2);
+      if (scale >= 8) {
+        ctx.strokeStyle = '#DCE4EE';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(sx - half, sy - half, half * 2, half * 2);
+      }
+    } else {
+      ctx.beginPath();
+      ctx.arc(sx, sy, Math.max(1.5, scale * 0.44), 0, Math.PI * 2);
+      ctx.fillStyle = '#F1F5F9';
+      ctx.fill();
+      if (scale >= 8) {
+        ctx.strokeStyle = '#DCE4EE';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+      }
+    }
+    return;
+  }
+
+  const pegRadius = Math.max(1.4, scale * 0.16);
+  ctx.beginPath();
+  ctx.arc(sx, sy, pegRadius, 0, Math.PI * 2);
+  ctx.fillStyle = PIN_EMPTY_FILL;
+  ctx.fill();
+  if (scale >= 12) {
+    ctx.strokeStyle = PIN_EMPTY_STROKE;
+    ctx.lineWidth = Math.max(0.8, scale * 0.03);
+    ctx.stroke();
+  }
+}
+
+function drawPaintedBead(
+  ctx: CanvasRenderingContext2D,
+  sx: number,
+  sy: number,
+  scale: number,
+  color: BeadColor,
+  viewMode: ViewMode,
+  showSymbols: boolean,
+  isRectangularGrid: boolean,
+) {
+  if (viewMode === 'flat') {
+    ctx.fillStyle = color.hex;
+    if (isRectangularGrid) {
+      const half = scale * 0.475;
+      ctx.fillRect(sx - half, sy - half, half * 2, half * 2);
+      if (scale >= 10) {
+        ctx.strokeStyle = 'rgba(15, 23, 42, 0.14)';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(sx - half, sy - half, half * 2, half * 2);
+      }
+    } else {
+      const r = scale * 0.46;
+      ctx.beginPath();
+      ctx.arc(sx, sy, r, 0, Math.PI * 2);
+      ctx.fill();
+      if (scale >= 10) {
+        ctx.strokeStyle = 'rgba(15, 23, 42, 0.14)';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+      }
+    }
+  } else if (viewMode === 'ironed') {
+    const half = scale * 0.495;
+    ctx.fillStyle = color.hex;
+    if (isRectangularGrid) {
+      drawRoundedRectPath(ctx, sx - half, sy - half, half * 2, half * 2, scale * 0.2);
+      ctx.fill();
+      if (scale >= 12) {
+        ctx.strokeStyle = 'rgba(15, 23, 42, 0.12)';
+        ctx.lineWidth = Math.max(0.8, scale * 0.025);
+        ctx.stroke();
+      }
+    } else {
+      ctx.beginPath();
+      ctx.arc(sx, sy, half, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Subtle melted highlight
+    if (scale >= 14) {
+      ctx.beginPath();
+      ctx.arc(sx - scale * 0.12, sy - scale * 0.12, scale * 0.22, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.12)';
+      ctx.fill();
+    }
+
+    // Reduced ironed center hole
+    const holeR = Math.max(0.8, scale * 0.085);
+    if (scale >= 10) {
+      ctx.beginPath();
+      ctx.arc(sx, sy, holeR, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.24)';
+      ctx.fill();
+    }
+  } else {
+    // Realistic bead: cylindrical plastic ring with hollow center, specular sheen and rim shadow
+    const outerR = Math.max(1.8, scale * 0.465);
+    const holeR = Math.max(0.8, scale * 0.17);
+
+    // Subtle base drop shadow
+    if (scale >= 12) {
+      ctx.beginPath();
+      ctx.arc(sx + scale * 0.03, sy + scale * 0.045, outerR, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.16)';
+      ctx.fill();
+    }
+
+    // Outer bead body
+    ctx.beginPath();
+    ctx.arc(sx, sy, outerR, 0, Math.PI * 2);
+    ctx.fillStyle = color.hex;
+    ctx.fill();
+
+    if (scale >= 12) {
+      // Top-left plastic highlight arc
+      ctx.beginPath();
+      ctx.arc(sx, sy, outerR * 0.72, Math.PI * 1.05, Math.PI * 1.82);
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.34)';
+      ctx.lineWidth = Math.max(1, scale * 0.09);
+      ctx.lineCap = 'round';
+      ctx.stroke();
+
+      // Bottom-right depth arc
+      ctx.beginPath();
+      ctx.arc(sx, sy, outerR * 0.84, Math.PI * 0.08, Math.PI * 0.88);
+      ctx.strokeStyle = 'rgba(0, 0, 0, 0.18)';
+      ctx.lineWidth = Math.max(1, scale * 0.075);
+      ctx.lineCap = 'round';
+      ctx.stroke();
+
+      // Subtle outer contour so white beads remain crisp against white pegboard
+      ctx.beginPath();
+      ctx.arc(sx, sy, outerR, 0, Math.PI * 2);
+      ctx.strokeStyle = 'rgba(15, 23, 42, 0.18)';
+      ctx.lineWidth = Math.max(0.75, scale * 0.025);
+      ctx.stroke();
+    }
+
+    // Center hole showing pegboard backing
+    if (scale >= 8) {
+      ctx.beginPath();
+      ctx.arc(sx, sy, holeR, 0, Math.PI * 2);
+      ctx.fillStyle = BOARD_BASE_FILL;
+      ctx.fill();
+      if (scale >= 14) {
+        ctx.strokeStyle = 'rgba(15, 23, 42, 0.25)';
+        ctx.lineWidth = Math.max(0.75, scale * 0.03);
+        ctx.stroke();
+      }
+    }
+  }
+
+  if (showSymbols && scale >= 12) {
+    const label = scale >= 24 ? color.code : color.symbol;
+    const ink = getContrastInk(color.hex);
+    const fontSize = Math.max(8, Math.min(14, Math.floor(scale * (scale >= 24 ? 0.34 : 0.42))));
+
+    if (viewMode === 'realistic') {
+      // Tiny solid pill behind text so the bead hole never cuts through the symbol
+      ctx.beginPath();
+      ctx.arc(sx, sy, Math.max(holeRForPill(scale), fontSize * 0.62), 0, Math.PI * 2);
+      ctx.fillStyle = color.hex;
+      ctx.fill();
+    }
+
+    ctx.font = `700 ${fontSize}px system-ui, -apple-system, sans-serif`;
+    ctx.fillStyle = ink;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(label, sx, sy + 0.5);
+  }
+}
+
+function holeRForPill(scale: number): number {
+  return scale * 0.22;
+}
+
+export function renderBoard(ctx: CanvasRenderingContext2D, options: RenderBoardOptions): void {
+  const {
+    board,
+    beads,
+    palette,
+    camera,
+    viewportWidth,
+    viewportHeight,
+    viewMode,
+    showSymbols,
+    symmetry,
+    hoverPins = [],
+    previewPinIds = [],
+    previewColorHex = null,
+    isEraserActive = false,
+  } = options;
+
+  ctx.clearRect(0, 0, viewportWidth, viewportHeight);
+
+  // Pegboard tray
+  drawBoardBackdrop(ctx, board, camera);
+
+  // Visible world bounds for culling on large boards
+  const topLeftWorld = screenToWorld(camera, 0, 0);
+  const bottomRightWorld = screenToWorld(camera, viewportWidth, viewportHeight);
+  const cullMinX = topLeftWorld.x - 1;
+  const cullMaxX = bottomRightWorld.x + 1;
+  const cullMinY = topLeftWorld.y - 1;
+  const cullMaxY = bottomRightWorld.y + 1;
+
+  const isRectangularGrid = board.cols !== undefined && board.rows !== undefined;
+  const scale = camera.scale;
+
+  // Draw pins and beads
+  for (const pin of board.pins) {
+    if (pin.x < cullMinX || pin.x > cullMaxX || pin.y < cullMinY || pin.y > cullMaxY) {
+      continue;
+    }
+
+    const sx = camera.offsetX + pin.x * scale;
+    const sy = camera.offsetY + pin.y * scale;
+    const colorId = beads[pin.id];
+    const color = colorId ? palette.get(colorId) : undefined;
+
+    if (color) {
+      drawPaintedBead(ctx, sx, sy, scale, color, viewMode, showSymbols, isRectangularGrid);
+    } else {
+      drawEmptyPin(ctx, sx, sy, scale, viewMode, isRectangularGrid);
+    }
+  }
+
+  // Multi-plate 29x29 join guides
+  drawMultiPlateGuides(ctx, board, camera);
+
+  // Live symmetry axis guides
+  drawSymmetryAxes(ctx, board, camera, symmetry);
+
+  // Shape tool live preview
+  if (previewPinIds.length > 0 && previewColorHex) {
+    ctx.save();
+    ctx.globalAlpha = 0.68;
+    const r = Math.max(2, scale * 0.44);
+    for (const id of previewPinIds) {
+      const pin = board.pinById.get(id);
+      if (!pin) continue;
+      if (pin.x < cullMinX || pin.x > cullMaxX || pin.y < cullMinY || pin.y > cullMaxY) {
+        continue;
+      }
+      const sx = camera.offsetX + pin.x * scale;
+      const sy = camera.offsetY + pin.y * scale;
+      ctx.beginPath();
+      ctx.arc(sx, sy, r, 0, Math.PI * 2);
+      ctx.fillStyle = previewColorHex;
+      ctx.fill();
+      ctx.strokeStyle = '#0F172A';
+      ctx.lineWidth = 1.25;
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  // Hover highlight (active pin + mirrored pins when symmetry is enabled)
+  if (hoverPins.length > 0) {
+    const ringRadius = Math.max(3, scale * 0.49);
+    ctx.save();
+    for (let i = 0; i < hoverPins.length; i++) {
+      const pin = hoverPins[i];
+      const sx = camera.offsetX + pin.x * scale;
+      const sy = camera.offsetY + pin.y * scale;
+      const isPrimary = i === 0;
+
+      ctx.beginPath();
+      ctx.arc(sx, sy, ringRadius, 0, Math.PI * 2);
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.92)';
+      ctx.lineWidth = isPrimary ? 3.5 : 2.5;
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.arc(sx, sy, ringRadius, 0, Math.PI * 2);
+      ctx.strokeStyle = isEraserActive ? '#DC2626' : isPrimary ? '#0F766E' : '#14B8A6';
+      ctx.lineWidth = isPrimary ? 2 : 1.5;
+      if (!isPrimary) ctx.setLineDash([3, 2]);
+      else ctx.setLineDash([]);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+}
