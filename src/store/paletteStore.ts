@@ -61,6 +61,7 @@ export interface PaletteState {
   clearAvailableColors: (paletteId: string) => void;
 
   createCustomPalette: (name: string, colors: readonly BeadColor[]) => ColorPalette;
+  importCustomPalette: (palette: ColorPalette) => void;
   updateCustomPalette: (paletteId: string, name: string, colors: readonly BeadColor[]) => void;
   deleteCustomPalette: (paletteId: string) => void;
 
@@ -255,6 +256,25 @@ export const usePaletteStore = create<PaletteState>((set, get) => ({
     });
     persistFromState(get());
     return palette;
+  },
+
+  importCustomPalette: (palette) => {
+    const state = get();
+    const exists = state.customPalettes.some((p) => p.id === palette.id);
+    const nextCustom = exists
+      ? state.customPalettes.map((p) => (p.id === palette.id ? palette : p))
+      : [...state.customPalettes, palette];
+    set({
+      customPalettes: nextCustom,
+      activePaletteId: palette.id,
+      availableColorsByPalette: {
+        ...state.availableColorsByPalette,
+        [palette.id]: palette.colors.map((c) => c.id),
+      },
+      hoveredHighlightColorId: null,
+      pinnedHighlightColorId: null,
+    });
+    persistFromState(get());
   },
 
   updateCustomPalette: (paletteId, name, colors) => {

@@ -8,6 +8,7 @@ import {
   ImageImportIcon,
   InstallAppIcon,
   RedoIcon,
+  ShareIcon,
   TrashIcon,
   UndoIcon,
   ViewOptionsIcon,
@@ -16,6 +17,7 @@ import {
 interface TopBarProps {
   readonly onOpenBoardPicker: () => void;
   readonly onOpenTracing: () => void;
+  readonly onOpenShare: () => void;
   readonly onRequestClear: () => void;
 }
 
@@ -25,7 +27,12 @@ const VIEW_MODES: ReadonlyArray<{ id: ViewMode; label: string }> = [
   { id: 'flat', label: 'Plano' },
 ];
 
-export function TopBar({ onOpenBoardPicker, onOpenTracing, onRequestClear }: TopBarProps) {
+export function TopBar({
+  onOpenBoardPicker,
+  onOpenTracing,
+  onOpenShare,
+  onRequestClear,
+}: TopBarProps) {
   const board = useEditorStore((s) => s.board);
   const beadSize = useEditorStore((s) => s.beadSize);
   const beadCount = useEditorStore((s) => Object.keys(s.beads).length);
@@ -125,6 +132,16 @@ export function TopBar({ onOpenBoardPicker, onOpenTracing, onRequestClear }: Top
         >
           <ImageImportIcon className="btn-icon" />
           <span className="import-trigger-label">Calco</span>
+        </button>
+
+        <button
+          type="button"
+          className="import-trigger-btn"
+          title="Compartir este diseño mediante un enlace URL"
+          onClick={onOpenShare}
+        >
+          <ShareIcon className="btn-icon" />
+          <span className="import-trigger-label">Compartir</span>
         </button>
 
         {canInstall && (

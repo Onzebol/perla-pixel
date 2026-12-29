@@ -2,10 +2,13 @@ import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { App } from './App';
+import { BUILTIN_PALETTES_MAP } from './domain/color';
+import { encodeProjectToShareToken } from './domain/project';
 import { useEditorStore, usePaletteStore, useTracingStore } from './store';
 
 describe('App — editor interactivo, selector de bases y paletas', () => {
   beforeEach(() => {
+    window.history.replaceState(null, '', '/');
     useEditorStore.getState().resetEditor();
     usePaletteStore.getState().resetPalettes();
     useTracingStore.getState().clearImage();
@@ -161,5 +164,57 @@ describe('App — editor interactivo, selector de bases y paletas', () => {
     await user.click(screen.getByRole('button', { name: 'Ajustar fondo' }));
     expect(useTracingStore.getState().isAdjusting).toBe(true);
     expect(useEditorStore.getState().beads['4,4']).toBe('05');
+  });
+
+  it('genera un enlace compartible y carga automáticamente un diseño al abrir con #p=...', async () => {
+    const user = userEvent.setup();
+    useEditorStore.getState().changeBoard({ kind: 'heart-small' }, 'clear');
+    useEditorStore.getState().paintPins(['7,6', '7,7'], '05');
+
+    const { unmount } = render(<App />);
+
+    await user.click(screen.getByRole('button', { name: /Compartir/i }));
+    expect(
+      screen.getByRole('dialog', { name: /Compartir diseño mediante enlace/i }),
+    ).toBeInTheDocument();
+
+    const shareInput = screen.getByLabelText(
+      /Enlace para compartir el diseño/i,
+    ) as HTMLInputElement;
+    expect(shareInput.value).toContain('#p=1.');
+    const generatedHash = new URL(shareInput.value).hash;
+
+    // Simulamos abrir ese mismo enlace en una sesión limpia
+    unmount();
+    useEditorStore.getState().resetEditor();
+    window.history.replaceState(null, '', `/${generatedHash}`);
+
+    render(<App />);
+    expect(useEditorStore.getState().board.id).toBe('heart-small');
+    expect(useEditorStore.getState().beads).toEqual({ '7,6': '05', '7,7': '05' });
+    expect(screen.getByText(/Diseño compartido cargado \(2 cuentas\)/i)).toBeInTheDocument();
+  });
+
+  it('pide confirmación antes de sobrescribir un dibujo en curso al abrir un enlace compartido', async () => {
+    const user = userEvent.setup();
+    useEditorStore.getState().paintPins(['1,1'], '08');
+
+    const token = encodeProjectToShareToken({
+      boardConfig: { kind: 'square-small' },
+      beadSize: 'maxi',
+      palette: BUILTIN_PALETTES_MAP.get('hama-midi')!,
+      beads: { '2,2': '05' },
+    });
+    window.history.replaceState(null, '', `/#p=${token}`);
+
+    render(<App />);
+    expect(
+      screen.getByRole('alertdialog', { name: /¿Abrir diseño compartido\?/i }),
+    ).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Abrir diseño compartido' }));
+    expect(useEditorStore.getState().board.id).toBe('square-small');
+    expect(useEditorStore.getState().beadSize).toBe('maxi');
+    expect(useEditorStore.getState().beads).toEqual({ '2,2': '05' });
   });
 });

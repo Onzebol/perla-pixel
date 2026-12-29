@@ -96,6 +96,7 @@ export interface EditorState {
   redo: () => void;
   clearBoard: () => void;
   loadBeads: (nextBeads: BeadMap) => void;
+  loadProject: (params: { boardConfig: BoardConfig; beadSize: BeadSize; beads: BeadMap }) => void;
   remapBeads: (nextBeads: BeadMap) => void;
   changeBoard: (config: BoardConfig, mode?: 'clear' | 'adapt') => void;
   resetEditor: () => void;
@@ -273,6 +274,19 @@ export const useEditorStore = create<EditorState>((set, get) => ({
     set({
       beads: nextBeads,
       past: pushPast(state.past, state.beads),
+      future: [],
+      _strokeBase: null,
+    });
+  },
+
+  loadProject: ({ boardConfig, beadSize, beads }) => {
+    const nextBoard = createBoard(boardConfig);
+    set({
+      boardConfig: nextBoard.config,
+      board: nextBoard,
+      beadSize,
+      beads,
+      past: [],
       future: [],
       _strokeBase: null,
     });
