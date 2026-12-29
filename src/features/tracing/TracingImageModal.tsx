@@ -1,50 +1,15 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useEditorStore, useTracingStore } from '../../store';
+import {
+  extractClipboardImage,
+  loadTracingAssetFromBlob,
+  loadTracingAssetFromUrl,
+  readTracingAssetFromClipboard,
+} from './tracingLoader';
 
 interface TracingImageModalProps {
   readonly open: boolean;
   readonly onClose: () => void;
-}
-
-function readFileAsDataUrl(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result || ''));
-    reader.onerror = () => reject(new Error('No se pudo leer el archivo seleccionado.'));
-    reader.readAsDataURL(file);
-  });
-}
-
-function loadImageDimensions(src: string): Promise<{ width: number; height: number }> {
-  return new Promise((resolve, reject) => {
-    const img = new Image();
-    img.onload = () => {
-      const width = img.naturalWidth || img.width;
-      const height = img.naturalHeight || img.height;
-      if (width <= 0 || height <= 0) {
-        reject(new Error('La imagen parece estar vacía.'));
-        return;
-      }
-      resolve({ width, height });
-    };
-    img.onerror = () =>
-      reject(
-        new Error(
-          'No se pudo cargar la imagen desde esa URL. Comprueba el enlace o descárgala y súbela desde tu dispositivo.',
-        ),
-      );
-    img.src = src;
-  });
-}
-
-function labelFromUrl(urlString: string): string {
-  try {
-    const u = new URL(urlString);
-    const segment = u.pathname.split('/').filter(Boolean).pop();
-    return segment ? decodeURIComponent(segment) : u.hostname;
-  } catch {
-    return 'Imagen externa';
-  }
 }
 
 export function TracingImageModal({ open, onClose }: TracingImageModalProps) {
@@ -64,66 +29,88 @@ function TracingImageDialog({ onClose }: { readonly onClose: () => void }) {
   const [error, setError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
+  const handleFile = useCallback(
+    async (file: File | null | undefined) => {
+      if (!file) return;
+      setError(null);
+      setIsLoading(true);
+      try {
+        const asset = await loadTracingAssetFromBlob(file, file.name || 'Imagen pegada');
+        setImage(asset, board.bounds);
+        onClose();
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'No se pudo cargar el archivo.');
+      } finally {
+        setIsLoading(false);
+      }
+    },
+    [board.bounds, onClose, setImage],
+  );
+
+  const handleLoadUrl = useCallback(
+    async (rawUrl: string) => {
+      setError(null);
+      setIsLoading(true);
+      try {
+        const asset = await loadTracingAssetFromUrl(rawUrl);
+        setImage(asset, board.bounds);
+        onClose();
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'No se pudo cargar la imagen desde esa URL.');
+      } finally {
+        setIsLoading(false);
+      }
+    },
+    [board.bounds, onClose, setImage],
+  );
+
+  const handlePasteButton = async () => {
+    setError(null);
+    setIsLoading(true);
+    try {
+      const asset = await readTracingAssetFromClipboard();
+      setImage(asset, board.bounds);
+      onClose();
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'No se pudo leer el portapapeles. Prueba pulsando Ctrl+V.',
+      );
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
+    const onPaste = (e: ClipboardEvent) => {
+      const target = e.target;
+      const isTextInput =
+        target instanceof HTMLInputElement && (target.type === 'url' || target.type === 'text');
+
+      const extracted = extractClipboardImage(e.clipboardData);
+      if (!extracted) return;
+
+      if (extracted.kind === 'file') {
+        e.preventDefault();
+        void handleFile(extracted.file);
+      } else if (extracted.kind === 'url' && !isTextInput) {
+        e.preventDefault();
+        setUrlValue(extracted.url);
+        void handleLoadUrl(extracted.url);
+      }
+    };
+
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [onClose]);
-
-  const handleFile = async (file: File | null | undefined) => {
-    if (!file) return;
-    setError(null);
-    setIsLoading(true);
-    try {
-      const dataUrl = await readFileAsDataUrl(file);
-      const { width, height } = await loadImageDimensions(dataUrl);
-      setImage(
-        {
-          src: dataUrl,
-          label: file.name,
-          naturalWidth: width,
-          naturalHeight: height,
-        },
-        board.bounds,
-      );
-      onClose();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'No se pudo cargar el archivo.');
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  const handleUrlSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const trimmed = urlValue.trim();
-    if (!/^https?:\/\//i.test(trimmed)) {
-      setError('Introduce una URL válida que empiece por http:// o https://');
-      return;
-    }
-
-    setError(null);
-    setIsLoading(true);
-    try {
-      const { width, height } = await loadImageDimensions(trimmed);
-      setImage(
-        {
-          src: trimmed,
-          label: labelFromUrl(trimmed),
-          naturalWidth: width,
-          naturalHeight: height,
-        },
-        board.bounds,
-      );
-      onClose();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'No se pudo cargar la imagen desde esa URL.');
-    } finally {
-      setIsLoading(false);
-    }
-  };
+    window.addEventListener('paste', onPaste);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('paste', onPaste);
+    };
+  }, [handleFile, handleLoadUrl, onClose]);
 
   return (
     <div
@@ -145,8 +132,8 @@ function TracingImageDialog({ onClose }: { readonly onClose: () => void }) {
               Imagen de fondo para calcar
             </h2>
             <p className="modal-subtitle">
-              Coloca cualquier dibujo detrás de la placa, ajústalo con zoom y pon los abalorios
-              encima a mano.
+              Sube un archivo, pega una imagen con <strong>Ctrl+V</strong> o introduce una URL para
+              calcarla encima.
             </p>
           </div>
           <button
@@ -191,25 +178,44 @@ function TracingImageDialog({ onClose }: { readonly onClose: () => void }) {
           }}
         >
           <div className="dropzone-badge" aria-hidden="true">
-            PNG · JPG · WebP · GIF
+            PNG · JPG · WebP · GIF · Ctrl+V
           </div>
-          <h3>Sube una imagen desde tu dispositivo</h3>
-          <p>Arrástrala aquí o selecciónala. Se mantiene 100 % en tu navegador.</p>
-          <button
-            type="button"
-            className="btn btn-primary"
-            disabled={isLoading}
-            onClick={() => fileInputRef.current?.click()}
-          >
-            {isLoading ? 'Cargando...' : 'Elegir archivo'}
-          </button>
+          <h3>Sube, arrastra o pega una imagen</h3>
+          <p>
+            Copia cualquier dibujo o captura de pantalla y pulsa <strong>Ctrl+V</strong> (o el botón
+            de pegar).
+          </p>
+          <div className="tracing-dropzone-actions">
+            <button
+              type="button"
+              className="btn btn-primary"
+              disabled={isLoading}
+              onClick={() => fileInputRef.current?.click()}
+            >
+              {isLoading ? 'Cargando...' : 'Elegir archivo'}
+            </button>
+            <button
+              type="button"
+              className="btn btn-secondary"
+              disabled={isLoading}
+              onClick={() => void handlePasteButton()}
+            >
+              Pegar del portapapeles
+            </button>
+          </div>
         </div>
 
         <div className="tracing-divider" role="separator">
           <span>o cargar desde una URL de internet</span>
         </div>
 
-        <form className="tracing-url-form" onSubmit={(e) => void handleUrlSubmit(e)}>
+        <form
+          className="tracing-url-form"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void handleLoadUrl(urlValue);
+          }}
+        >
           <input
             type="url"
             className="search-input"

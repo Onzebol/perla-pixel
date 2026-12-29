@@ -14,7 +14,11 @@ import { BoardCanvas, ConfirmDialog, EditorToolbar, PaletteDock, TopBar } from '
 import { ExportPrintModal, ProjectsModal } from './features/export-print';
 import { PaletteManagerModal } from './features/palette';
 import { PwaUpdateToast, useWakeLock } from './features/pwa';
-import { TracingImageModal } from './features/tracing';
+import {
+  extractClipboardImage,
+  loadTracingAssetFromBlob,
+  TracingImageModal,
+} from './features/tracing';
 import {
   getActivePalette,
   useEditorStore,
@@ -315,6 +319,64 @@ export function App() {
 
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
+  }, [
+    boardPickerOpen,
+    clearConfirmOpen,
+    exportModalOpen,
+    paletteManagerTab,
+    pendingSharedProject,
+    projectsModalOpen,
+    tracingModalOpen,
+  ]);
+
+  // Allow pasting an image directly onto the editor with Ctrl+V / Cmd+V to use it as tracing underlay
+  useEffect(() => {
+    const onGlobalPaste = (e: ClipboardEvent) => {
+      if (
+        boardPickerOpen ||
+        projectsModalOpen ||
+        tracingModalOpen ||
+        exportModalOpen ||
+        clearConfirmOpen ||
+        pendingSharedProject ||
+        paletteManagerTab
+      ) {
+        return;
+      }
+
+      const target = e.target;
+      if (
+        target instanceof HTMLInputElement ||
+        target instanceof HTMLTextAreaElement ||
+        target instanceof HTMLSelectElement ||
+        (target instanceof HTMLElement && target.isContentEditable)
+      ) {
+        return;
+      }
+
+      const extracted = extractClipboardImage(e.clipboardData);
+      if (!extracted || extracted.kind !== 'file') return;
+
+      e.preventDefault();
+      void loadTracingAssetFromBlob(extracted.file, extracted.file.name || 'Imagen pegada')
+        .then((asset) => {
+          useTracingStore.getState().setImage(asset, useEditorStore.getState().board.bounds);
+          setShareNotice({
+            kind: 'success',
+            text: 'Imagen pegada como fondo para calcar. Arrastra o usa la rueda para ajustarla.',
+          });
+        })
+        .catch((err: unknown) => {
+          setShareNotice({
+            kind: 'error',
+            text:
+              err instanceof Error ? err.message : 'No se pudo cargar la imagen del portapapeles.',
+          });
+        });
+    };
+
+    window.addEventListener('paste', onGlobalPaste);
+    return () => window.removeEventListener('paste', onGlobalPaste);
   }, [
     boardPickerOpen,
     clearConfirmOpen,

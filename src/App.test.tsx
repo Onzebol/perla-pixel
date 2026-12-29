@@ -141,6 +141,7 @@ describe('App — editor interactivo, selector de bases y paletas', () => {
     expect(
       screen.getByRole('dialog', { name: /Imagen de fondo para calcar/i }),
     ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Pegar del portapapeles/i })).toBeInTheDocument();
     expect(screen.getByLabelText(/URL de la imagen de calco/i)).toBeInTheDocument();
 
     // Simulamos carga de una imagen de fondo y verificamos la barra de ajuste -> fijar -> reajustar
