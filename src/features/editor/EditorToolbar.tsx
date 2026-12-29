@@ -10,6 +10,7 @@ import {
   MoveDesignIcon,
   PencilIcon,
   RectIcon,
+  ResizeDesignIcon,
   SymmetryIcon,
 } from './Icons';
 
@@ -39,9 +40,10 @@ const SYMMETRIES: ReadonlyArray<{ id: SymmetryMode; label: string; short: string
 
 interface EditorToolbarProps {
   readonly onOpenPixelText: () => void;
+  readonly onOpenResizeDesign: () => void;
 }
 
-export function EditorToolbar({ onOpenPixelText }: EditorToolbarProps) {
+export function EditorToolbar({ onOpenPixelText, onOpenResizeDesign }: EditorToolbarProps) {
   const tool = useEditorStore((s) => s.tool);
   const shapeFilled = useEditorStore((s) => s.shapeFilled);
   const symmetry = useEditorStore((s) => s.symmetry);
@@ -85,6 +87,21 @@ export function EditorToolbar({ onOpenPixelText }: EditorToolbarProps) {
             Aa
           </span>
           <span className="tool-label">Texto</span>
+        </button>
+        <button
+          type="button"
+          className="tool-btn"
+          aria-label="Redimensionar diseño"
+          title={
+            hasBeads
+              ? 'Redimensionar el diseño actual para ahorrar abalorios o ampliarlo'
+              : 'Coloca primero algunas cuentas para poder redimensionar el diseño'
+          }
+          disabled={!hasBeads}
+          onClick={onOpenResizeDesign}
+        >
+          <ResizeDesignIcon className="tool-icon" />
+          <span className="tool-label">Escalar</span>
         </button>
       </div>
 
@@ -177,6 +194,15 @@ export function EditorToolbar({ onOpenPixelText }: EditorToolbarProps) {
               ↻90°
             </button>
           </div>
+          <button
+            type="button"
+            className="mini-toggle"
+            title="Reducir o ampliar el diseño actual para ahorrar cuentas"
+            disabled={!hasBeads}
+            onClick={onOpenResizeDesign}
+          >
+            ⤢ Escalar
+          </button>
         </div>
       )}
 

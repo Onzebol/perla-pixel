@@ -6,11 +6,13 @@ import {
   centerBeadsOnBoard,
   flipBeadsOnBoard,
   floodFillPinIds,
+  getBeadsBounds,
   getCirclePinIds,
   getInterpolatedPinIds,
   getLinePinIds,
   getRectanglePinIds,
   getSymmetryPins,
+  resizeBeadsOnBoard,
   rotateBeadsOnBoard,
   shiftBeadsOnBoard,
   type BeadMap,
@@ -233,5 +235,63 @@ describe('domain/drawing — operaciones puras de dibujo', () => {
       expect(board.pinById.has(pinId)).toBe(true);
       expect(colorId).toBe('05');
     }
+  });
+
+  it('redimensiona un diseño (reduce para ahorrar abalorios o amplía) en placas cuadradas y no rectangulares', () => {
+    const board = createBoard({ kind: 'square-large' }); // 29x29
+    // Cuadrado rojo 12x12 con borde negro (144 cuentas)
+    const square12: Record<string, string> = {};
+    for (let r = 8; r < 20; r++) {
+      for (let c = 8; c < 20; c++) {
+        const isBorder = r === 8 || r === 19 || c === 8 || c === 19;
+        square12[`${c},${r}`] = isBorder ? '18' : '05';
+      }
+    }
+
+    const bounds = getBeadsBounds(board, square12);
+    expect(bounds?.width).toBe(12);
+    expect(bounds?.height).toBe(12);
+    expect(bounds?.count).toBe(144);
+
+    // Reducir al 50 % -> 6x6 = 36 cuentas (ahorro de 108 cuentas = 75 %)
+    const shrunk = resizeBeadsOnBoard(board, square12, {
+      scale: 0.5,
+      mode: 'dominant',
+      colorHexMap: new Map([
+        ['18', '#1E2024'],
+        ['05', '#D6242E'],
+      ]),
+    });
+    expect(shrunk.originalBeads).toBe(144);
+    expect(shrunk.width).toBe(6);
+    expect(shrunk.height).toBe(6);
+    expect(shrunk.totalBeads).toBe(36);
+    expect(shrunk.savedBeads).toBe(108);
+    expect(shrunk.savedPercent).toBe(75);
+    // Conserva tanto el contorno negro como el interior rojo
+    expect(Object.values(shrunk.beads)).toContain('18');
+    expect(Object.values(shrunk.beads)).toContain('05');
+
+    // Ampliar un bloque 4x4 al doble (8x8 = 64 cuentas)
+    const small4: Record<string, string> = {};
+    for (let r = 10; r < 14; r++) {
+      for (let c = 10; c < 14; c++) {
+        small4[`${c},${r}`] = '08';
+      }
+    }
+    const enlarged = resizeBeadsOnBoard(board, small4, { targetWidth: 8, targetHeight: 8 });
+    expect(enlarged.width).toBe(8);
+    expect(enlarged.height).toBe(8);
+    expect(enlarged.totalBeads).toBe(64);
+    expect(enlarged.savedBeads).toBe(-48);
+
+    // También funciona en placas hexagonales
+    const hex = createBoard({ kind: 'hex-small' });
+    const hexAll: Record<string, string> = {};
+    for (const p of hex.pins) hexAll[p.id] = '10';
+    const hexShrunk = resizeBeadsOnBoard(hex, hexAll, { scale: 0.6 });
+    expect(hexShrunk.totalBeads).toBeGreaterThan(30);
+    expect(hexShrunk.totalBeads).toBeLessThan(100);
+    expect(hexShrunk.savedBeads).toBeGreaterThan(60);
   });
 });

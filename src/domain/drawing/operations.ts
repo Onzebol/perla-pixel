@@ -598,3 +598,302 @@ export function analyzeBeadConnectivity(board: BoardSpec, beads: BeadMap): BeadC
     warningPinIds: Array.from(warningSet),
   };
 }
+
+export interface DesignBounds {
+  readonly minX: number;
+  readonly maxX: number;
+  readonly minY: number;
+  readonly maxY: number;
+  readonly width: number;
+  readonly height: number;
+  readonly centerX: number;
+  readonly centerY: number;
+  readonly count: number;
+}
+
+export type ResizeDesignMode = 'dominant' | 'nearest';
+
+export interface ResizeDesignOptions {
+  /** Nuevo ancho deseado en cuentas (si se omite, se calcula desde scale o targetHeight). */
+  readonly targetWidth?: number;
+  /** Nuevo alto deseado en cuentas (si se omite, se calcula desde scale o targetWidth). */
+  readonly targetHeight?: number;
+  /** Factor de escala uniforme (ej. 0.7 = 70 %). Se usa si no se pasa targetWidth/targetHeight. */
+  readonly scale?: number;
+  /** Centrar el resultado en el centro de la placa (por defecto true). */
+  readonly centerOnBoard?: boolean;
+  /** 'dominant' preserva bordes y color predominante al reducir; 'nearest' muestreo exacto. */
+  readonly mode?: ResizeDesignMode;
+  /** Mapa opcional colorId -> hex para dar prioridad suave a contornos/ojos oscuros al reducir. */
+  readonly colorHexMap?: ReadonlyMap<string, string>;
+}
+
+export interface ResizeDesignResult {
+  readonly beads: Record<string, string>;
+  readonly originalBeads: number;
+  readonly totalBeads: number;
+  /** Cuentas ahorradas (positivo = ahorro, negativo = ampliación). */
+  readonly savedBeads: number;
+  /** Porcentaje de ahorro redondeado (ej. 45 = 45 % menos cuentas). */
+  readonly savedPercent: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+/**
+ * Calcula la caja delimitadora física (en cuentas) del dibujo actual sobre la placa.
+ */
+export function getBeadsBounds(board: BoardSpec, beads: BeadMap): DesignBounds | null {
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minY = Infinity;
+  let maxY = -Infinity;
+  let count = 0;
+
+  for (const pinId of Object.keys(beads)) {
+    const pin = board.pinById.get(pinId);
+    if (!pin) continue;
+    if (pin.x < minX) minX = pin.x;
+    if (pin.x > maxX) maxX = pin.x;
+    if (pin.y < minY) minY = pin.y;
+    if (pin.y > maxY) maxY = pin.y;
+    count++;
+  }
+
+  if (count === 0) return null;
+
+  return {
+    minX,
+    maxX,
+    minY,
+    maxY,
+    width: Math.max(1, Math.round(maxX - minX) + 1),
+    height: Math.max(1, Math.round(maxY - minY) + 1),
+    centerX: (minX + maxX) / 2,
+    centerY: (minY + maxY) / 2,
+    count,
+  };
+}
+
+function isDarkHex(hex: string | undefined): boolean {
+  if (!hex || hex.length < 7) return false;
+  const clean = hex.replace('#', '');
+  const val = Number.parseInt(clean, 16);
+  if (Number.isNaN(val)) return false;
+  const r = (val >> 16) & 255;
+  const g = (val >> 8) & 255;
+  const b = val & 255;
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b < 85;
+}
+
+/**
+ * Redimensiona (reduce para ahorrar abalorios o amplía) el diseño actual sobre la placa.
+ * Funciona de forma uniforme en placas cuadradas, multi-placa, hexagonales, circulares y siluetas.
+ */
+export function resizeBeadsOnBoard(
+  board: BoardSpec,
+  beads: BeadMap,
+  options: ResizeDesignOptions = {},
+): ResizeDesignResult {
+  const srcBounds = getBeadsBounds(board, beads);
+  if (!srcBounds) {
+    return {
+      beads: {},
+      originalBeads: 0,
+      totalBeads: 0,
+      savedBeads: 0,
+      savedPercent: 0,
+      width: 0,
+      height: 0,
+    };
+  }
+
+  const srcW = srcBounds.maxX - srcBounds.minX + 1;
+  const srcH = srcBounds.maxY - srcBounds.minY + 1;
+
+  const baseScale = Math.max(0.15, Math.min(3, options.scale ?? 1));
+  const targetW = Math.max(
+    1,
+    Math.min(board.bounds.width, options.targetWidth ?? Math.round(srcW * baseScale)),
+  );
+  const targetH = Math.max(
+    1,
+    Math.min(board.bounds.height, options.targetHeight ?? Math.round(srcH * baseScale)),
+  );
+
+  const scaleX = targetW / srcW;
+  const scaleY = targetH / srcH;
+  const centerOnBoard = options.centerOnBoard ?? true;
+  const mode = options.mode ?? 'dominant';
+  const colorHexMap = options.colorHexMap;
+
+  // Identity shortcut when dimensions did not change
+  if (Math.abs(targetW - srcW) < 0.01 && Math.abs(targetH - srcH) < 0.01) {
+    const identical = centerOnBoard ? centerBeadsOnBoard(board, beads) : { ...beads };
+    const total = Object.keys(identical).length;
+    const outBounds = getBeadsBounds(board, identical);
+    return {
+      beads: identical,
+      originalBeads: srcBounds.count,
+      totalBeads: total,
+      savedBeads: srcBounds.count - total,
+      savedPercent:
+        srcBounds.count > 0 ? Math.round(((srcBounds.count - total) / srcBounds.count) * 100) : 0,
+      width: outBounds?.width ?? 0,
+      height: outBounds?.height ?? 0,
+    };
+  }
+
+  const isRectangular = board.cols !== undefined && board.rows !== undefined;
+
+  // Desired center in board coordinates, clamped so the resized design stays inside board bounds
+  let destCenterX = centerOnBoard ? board.bounds.centerX : srcBounds.centerX;
+  let destCenterY = centerOnBoard ? board.bounds.centerY : srcBounds.centerY;
+
+  const halfTargetW = (targetW - 1) / 2;
+  const halfTargetH = (targetH - 1) / 2;
+  destCenterX = Math.max(
+    board.bounds.minX + halfTargetW,
+    Math.min(board.bounds.maxX - halfTargetW, destCenterX),
+  );
+  destCenterY = Math.max(
+    board.bounds.minY + halfTargetH,
+    Math.min(board.bounds.maxY - halfTargetH, destCenterY),
+  );
+
+  if (isRectangular) {
+    // Snap integer start corner so rectangular grid pins align symmetrically without 0.5-pin jitter
+    const startCol = Math.max(
+      0,
+      Math.min(Math.round(board.bounds.maxX - targetW + 1), Math.round(destCenterX - halfTargetW)),
+    );
+    const startRow = Math.max(
+      0,
+      Math.min(Math.round(board.bounds.maxY - targetH + 1), Math.round(destCenterY - halfTargetH)),
+    );
+    destCenterX = startCol + halfTargetW;
+    destCenterY = startRow + halfTargetH;
+  }
+
+  const destMinX = destCenterX - targetW / 2;
+  const destMaxX = destCenterX + targetW / 2;
+  const destMinY = destCenterY - targetH / 2;
+  const destMaxY = destCenterY + targetH / 2;
+
+  const isShrinking = scaleX < 0.99 || scaleY < 0.99;
+
+  // Pre-collect source pins inside design bbox for fast windowed voting when shrinking
+  const srcRegionPins: Array<{ x: number; y: number; colorId: string | null }> = [];
+  if (isShrinking && mode === 'dominant') {
+    for (const pin of board.pins) {
+      if (
+        pin.x >= srcBounds.minX - 0.5 &&
+        pin.x <= srcBounds.maxX + 0.5 &&
+        pin.y >= srcBounds.minY - 0.5 &&
+        pin.y <= srcBounds.maxY + 0.5
+      ) {
+        srcRegionPins.push({ x: pin.x, y: pin.y, colorId: beads[pin.id] ?? null });
+      }
+    }
+  }
+
+  const nextBeads: Record<string, string> = {};
+  const halfCellX = Math.max(0.55, 0.55 / scaleX);
+  const halfCellY = Math.max(0.55, 0.55 / scaleY);
+
+  for (const pin of board.pins) {
+    if (pin.x < destMinX || pin.x > destMaxX || pin.y < destMinY || pin.y > destMaxY) {
+      continue;
+    }
+
+    const srcX = srcBounds.centerX + (pin.x - destCenterX) / scaleX;
+    const srcY = srcBounds.centerY + (pin.y - destCenterY) / scaleY;
+
+    if (
+      srcX < srcBounds.minX - 0.5 ||
+      srcX > srcBounds.maxX + 0.5 ||
+      srcY < srcBounds.minY - 0.5 ||
+      srcY > srcBounds.maxY + 0.5
+    ) {
+      continue;
+    }
+
+    if (!isShrinking || mode === 'nearest') {
+      const sourcePin = hitTest(board, srcX, srcY, 0.62);
+      if (sourcePin) {
+        const colorId = beads[sourcePin.id];
+        if (colorId) {
+          nextBeads[pin.id] = colorId;
+        }
+      }
+      continue;
+    }
+
+    // Dominant weighted voting over source footprint when shrinking
+    let totalWeight = 0;
+    let paintedWeight = 0;
+    const colorWeights = new Map<string, number>();
+
+    for (const sp of srcRegionPins) {
+      const dx = Math.abs(sp.x - srcX);
+      const dy = Math.abs(sp.y - srcY);
+      if (dx > halfCellX || dy > halfCellY) continue;
+      const dist = Math.hypot(dx / halfCellX, dy / halfCellY);
+      const w = 1 / (0.35 + dist);
+      totalWeight += w;
+      if (sp.colorId) {
+        paintedWeight += w;
+        colorWeights.set(sp.colorId, (colorWeights.get(sp.colorId) ?? 0) + w);
+      }
+    }
+
+    if (totalWeight === 0 || paintedWeight / totalWeight < 0.34) {
+      continue;
+    }
+
+    // Preserve dark outline/eye accents when they occupy a meaningful share (>= 30%) of painted weight
+    let chosenColor: string | null = null;
+    if (colorHexMap) {
+      let bestDarkColor: string | null = null;
+      let bestDarkWeight = 0;
+      for (const [cId, w] of colorWeights.entries()) {
+        if (w / paintedWeight >= 0.3 && isDarkHex(colorHexMap.get(cId)) && w > bestDarkWeight) {
+          bestDarkWeight = w;
+          bestDarkColor = cId;
+        }
+      }
+      if (bestDarkColor) {
+        chosenColor = bestDarkColor;
+      }
+    }
+
+    if (!chosenColor) {
+      let bestW = -1;
+      for (const [cId, w] of colorWeights.entries()) {
+        if (w > bestW) {
+          bestW = w;
+          chosenColor = cId;
+        }
+      }
+    }
+
+    if (chosenColor) {
+      nextBeads[pin.id] = chosenColor;
+    }
+  }
+
+  const totalBeads = Object.keys(nextBeads).length;
+  const savedBeads = srcBounds.count - totalBeads;
+  const savedPercent = srcBounds.count > 0 ? Math.round((savedBeads / srcBounds.count) * 100) : 0;
+  const outBounds = getBeadsBounds(board, nextBeads);
+
+  return {
+    beads: nextBeads,
+    originalBeads: srcBounds.count,
+    totalBeads,
+    savedBeads,
+    savedPercent,
+    width: outBounds?.width ?? 0,
+    height: outBounds?.height ?? 0,
+  };
+}

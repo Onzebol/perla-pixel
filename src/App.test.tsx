@@ -353,4 +353,34 @@ describe('App — editor interactivo, selector de bases y paletas', () => {
     expect(window.localStorage.getItem('perla-pixel:board-theme')).toBe('dark');
     expect(screen.queryByRole('button', { name: 'Imagen' })).not.toBeInTheDocument();
   });
+
+  it('permite redimensionar el diseño actual para ahorrar abalorios con vista previa y deshacer', async () => {
+    const user = userEvent.setup();
+    useEditorStore.getState().changeBoard({ kind: 'square-large' }, 'clear');
+    const block: Record<string, string> = {};
+    for (let r = 8; r < 20; r++) {
+      for (let c = 8; c < 20; c++) {
+        block[`${c},${r}`] = '05';
+      }
+    }
+    useEditorStore.getState().loadBeads(block); // 144 cuentas (12x12)
+
+    render(<App />);
+
+    await user.click(screen.getByRole('button', { name: 'Redimensionar diseño' }));
+    expect(
+      screen.getByRole('dialog', { name: /Redimensionar diseño \(ahorrar abalorios\)/i }),
+    ).toBeInTheDocument();
+
+    // Elegir 50 % -> 36 cuentas (ahorro de 108 abalorios)
+    await user.click(screen.getByRole('button', { name: '50 %' }));
+    expect(screen.getByText(/Ahorras 108 abalorios/i)).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Aplicar redimensionado' }));
+    expect(Object.keys(useEditorStore.getState().beads)).toHaveLength(36);
+
+    // Reversible con Deshacer
+    useEditorStore.getState().undo();
+    expect(Object.keys(useEditorStore.getState().beads)).toHaveLength(144);
+  });
 });

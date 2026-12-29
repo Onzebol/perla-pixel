@@ -19,7 +19,7 @@ Aplicación web 100 % cliente (**PWA instalable**) para diseñar patrones de **a
   - Cálculo de medidas físicas en centímetros según tamaño de cuenta (**Midi 5 mm**, **Mini 2,5 mm**, **Maxi 10 mm**).
 - **Editor táctil y de escritorio sobre HTML5 Canvas:**
   - Vistas **Realista** (abalorio con brillo y hueco), **Planchado** y **Plano**, **selector de color de fondo de la base** (_Blanca_, _Gris suave_, _Oscura_ y _Madera_, ideal para ver bien cuentas blancas o pastel), códigos/símbolos y **Guías 5×5 con coordenadas** en los bordes.
-  - Herramientas: **Lápiz**, **Mover lienzo**, **Desplazar/centrar/voltear/rotar 90° el diseño completo**, **Texto pixelado (`Aa`)**, **Borrador**, **Bote de relleno**, **Cuentagotas inteligente**, **Línea**, **Rectángulo**, **Círculo**, **Simetría** (horizontal, vertical y 4 cuadrantes) e historial **Deshacer/Rehacer**.
+  - Herramientas: **Lápiz**, **Mover lienzo**, **Desplazar/centrar/voltear/rotar 90° el diseño completo**, **Redimensionar / escalar diseño (ahorrar abalorios con vista previa en vivo)**, **Texto pixelado (`Aa`)**, **Borrador**, **Bote de relleno**, **Cuentagotas inteligente**, **Línea**, **Rectángulo**, **Círculo**, **Simetría** (horizontal, vertical y 4 cuadrantes) e historial **Deshacer/Rehacer**.
   - **Detector de cuentas sueltas / piezas desconectadas** antes de planchar, zoom fluido con rueda o pellizco con 2 dedos y **Screen Wake Lock** para que la pantalla del móvil/tablet no se apague mientras montas cuentas.
 - **Paletas reales, inventario en casa, sustitución de color y Modo montaje guiado:**
   - Catálogos calibrados **Hama Midi (60 colores)**, **IKEA Pyssla (18)** y **Perler (36)**, paletas personalizadas y re-mapeo perceptual **CIELAB / CIEDE2000** al cambiar de marca.

@@ -3037,6 +3037,113 @@
   }
 }
 
+.tool-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.resize-design-modal {
+  max-width: 780px;
+}
+
+.resize-design-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+
+.resize-preview-col,
+.resize-controls-col {
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+  min-width: 0;
+}
+
+.resize-preview-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.resize-canvas-frame {
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 0.5rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.resize-preview-canvas {
+  width: 100%;
+  height: 245px;
+  display: block;
+}
+
+.resize-savings-banner {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  padding: 0.65rem 0.75rem;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background: var(--bg-subtle);
+  font-size: 0.8rem;
+}
+
+.resize-savings-banner.is-saving {
+  background: #ecfdf5;
+  border-color: #6ee7b7;
+  color: #065f46;
+}
+
+.resize-savings-banner.is-growing {
+  background: #eff6ff;
+  border-color: #93c5fd;
+  color: #1e40af;
+}
+
+.resize-savings-nums {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.resize-savings-pill {
+  font-size: 0.86rem;
+}
+
+.resize-dims-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.6rem;
+}
+
+.resize-dims-grid input[type='number'] {
+  width: 100%;
+  padding: 0.4rem 0.55rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-panel);
+  color: var(--ink-primary);
+  font-size: 0.86rem;
+}
+
+@media (max-width: 720px) {
+  .resize-design-body {
+    grid-template-columns: 1fr;
+  }
+
+  .resize-preview-canvas {
+    height: 200px;
+  }
+}
+
 @media (max-width: 520px) {
   .brand-title {
     display: none;

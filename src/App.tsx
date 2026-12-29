@@ -16,6 +16,7 @@ import {
   EditorToolbar,
   PaletteDock,
   PixelTextModal,
+  ResizeDesignModal,
   TopBar,
 } from './features/editor';
 import { ExportPrintModal, ProjectsModal } from './features/export-print';
@@ -143,6 +144,7 @@ export function App() {
   const [tracingModalOpen, setTracingModalOpen] = useState(false);
   const [exportModalOpen, setExportModalOpen] = useState(false);
   const [pixelTextModalOpen, setPixelTextModalOpen] = useState(false);
+  const [resizeModalOpen, setResizeModalOpen] = useState(false);
   const [paletteManagerTab, setPaletteManagerTab] = useState<
     'brands' | 'inventory' | 'custom' | null
   >(null);
@@ -292,6 +294,7 @@ export function App() {
         !tracingModalOpen &&
         !exportModalOpen &&
         !pixelTextModalOpen &&
+        !resizeModalOpen &&
         !clearConfirmOpen &&
         !pendingSharedProject &&
         !paletteManagerTab
@@ -341,6 +344,7 @@ export function App() {
     pendingSharedProject,
     pixelTextModalOpen,
     projectsModalOpen,
+    resizeModalOpen,
     tracingModalOpen,
   ]);
 
@@ -353,6 +357,7 @@ export function App() {
         tracingModalOpen ||
         exportModalOpen ||
         pixelTextModalOpen ||
+        resizeModalOpen ||
         clearConfirmOpen ||
         pendingSharedProject ||
         paletteManagerTab
@@ -401,6 +406,7 @@ export function App() {
     pendingSharedProject,
     pixelTextModalOpen,
     projectsModalOpen,
+    resizeModalOpen,
     tracingModalOpen,
   ]);
 
@@ -415,7 +421,10 @@ export function App() {
       />
 
       <main className="editor-workspace">
-        <EditorToolbar onOpenPixelText={() => setPixelTextModalOpen(true)} />
+        <EditorToolbar
+          onOpenPixelText={() => setPixelTextModalOpen(true)}
+          onOpenResizeDesign={() => setResizeModalOpen(true)}
+        />
         <BoardCanvas onOpenTracingModal={() => setTracingModalOpen(true)} />
         <PaletteDock onOpenPaletteManager={(tab = 'inventory') => setPaletteManagerTab(tab)} />
       </main>
@@ -429,6 +438,8 @@ export function App() {
       <ExportPrintModal open={exportModalOpen} onClose={() => setExportModalOpen(false)} />
 
       <PixelTextModal open={pixelTextModalOpen} onClose={() => setPixelTextModalOpen(false)} />
+
+      <ResizeDesignModal open={resizeModalOpen} onClose={() => setResizeModalOpen(false)} />
 
       <PaletteManagerModal
         open={paletteManagerTab !== null}
