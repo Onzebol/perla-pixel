@@ -10,6 +10,7 @@ import {
 } from '../../canvas';
 import { formatDimensionsCm, getPhysicalDimensions, hitTest, type Pin } from '../../domain/boards';
 import {
+  analyzeBeadConnectivity,
   expandPinIdsWithSymmetry,
   getInterpolatedPinIds,
   getShapePinIds,
@@ -49,12 +50,18 @@ export function BoardCanvas({ onOpenTracingModal }: BoardCanvasProps) {
   const symmetry = useEditorStore((s) => s.symmetry);
   const viewMode = useEditorStore((s) => s.viewMode);
   const showSymbols = useEditorStore((s) => s.showSymbols);
+  const showGuides = useEditorStore((s) => s.showGuides);
+  const highlightDisconnected = useEditorStore((s) => s.highlightDisconnected);
+  const setHighlightDisconnected = useEditorStore((s) => s.setHighlightDisconnected);
   const activeColorId = useEditorStore((s) => s.activeColorId);
 
   const activePaletteId = usePaletteStore((s) => s.activePaletteId);
   const customPalettes = usePaletteStore((s) => s.customPalettes);
   const hoveredHighlightColorId = usePaletteStore((s) => s.hoveredHighlightColorId);
   const pinnedHighlightColorId = usePaletteStore((s) => s.pinnedHighlightColorId);
+  const completedAssemblyColorIds = usePaletteStore((s) => s.completedAssemblyColorIds);
+  const setPinnedHighlightColor = usePaletteStore((s) => s.setPinnedHighlightColor);
+  const completeAndAdvanceAssembly = usePaletteStore((s) => s.completeAndAdvanceAssembly);
   const clearHighlight = usePaletteStore((s) => s.clearHighlight);
 
   const tracingImage = useTracingStore((s) => s.image);
@@ -97,6 +104,26 @@ export function BoardCanvas({ onOpenTracingModal }: BoardCanvasProps) {
     hoveredHighlightColorId,
     pinnedHighlightColorId,
   });
+
+  const connectivity = useMemo(() => analyzeBeadConnectivity(board, beads), [board, beads]);
+  const warningPinIdsSet = useMemo(() => {
+    if (!highlightDisconnected || connectivity.warningPinIds.length === 0) return null;
+    return new Set(connectivity.warningPinIds);
+  }, [connectivity.warningPinIds, highlightDisconnected]);
+
+  const orderedUsedColors = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const colorId of Object.values(beads)) {
+      counts.set(colorId, (counts.get(colorId) ?? 0) + 1);
+    }
+    return Array.from(counts.entries())
+      .map(([id, count]) => ({ id, count, color: colorMap.get(id) }))
+      .filter(
+        (entry): entry is { id: string; count: number; color: NonNullable<typeof entry.color> } =>
+          Boolean(entry.color),
+      )
+      .sort((a, b) => b.count - a.count);
+  }, [beads, colorMap]);
 
   const beginStroke = useEditorStore((s) => s.beginStroke);
   const paintPins = useEditorStore((s) => s.paintPins);
@@ -278,12 +305,14 @@ export function BoardCanvas({ onOpenTracingModal }: BoardCanvasProps) {
       viewportHeight: viewport.height,
       viewMode,
       showSymbols,
+      showGuides,
       symmetry,
       hoverPins,
       previewPinIds: previewPinIdsRef.current,
       previewColorHex: activeColor?.hex ?? null,
       isEraserActive: tool === 'eraser' || interactionRef.current.mode === 'erase',
       highlightedColorId,
+      warningPinIds: warningPinIdsSet,
       tracingLayer,
     });
   }, [
@@ -295,12 +324,14 @@ export function BoardCanvas({ onOpenTracingModal }: BoardCanvasProps) {
     colorMap,
     highlightedColorId,
     isAdjustingTracing,
+    showGuides,
     showSymbols,
     symmetry,
     tool,
     tracingImage,
     viewMode,
     viewport,
+    warningPinIdsSet,
   ]);
 
   const scheduleRender = useCallback(() => {
@@ -778,23 +809,115 @@ export function BoardCanvas({ onOpenTracingModal }: BoardCanvasProps) {
     : 0;
   const occupancyPercent = totalPins > 0 ? Math.round((beadCount / totalPins) * 100) : 0;
 
+  const completedAssemblySet = useMemo(
+    () => new Set(completedAssemblyColorIds),
+    [completedAssemblyColorIds],
+  );
+  const orderedColorIds = useMemo(
+    () => orderedUsedColors.map((entry) => entry.id),
+    [orderedUsedColors],
+  );
+  const currentAssemblyIndex = pinnedHighlightColorId
+    ? orderedColorIds.indexOf(pinnedHighlightColorId)
+    : -1;
+  const completedColorsCount = orderedUsedColors.filter((e) =>
+    completedAssemblySet.has(e.id),
+  ).length;
+  const remainingPendingAfterCurrent = orderedUsedColors.filter(
+    (e) => e.id !== pinnedHighlightColorId && !completedAssemblySet.has(e.id),
+  ).length;
+
+  const handleStepAssembly = (delta: -1 | 1) => {
+    if (orderedColorIds.length === 0) return;
+    const baseIdx = currentAssemblyIndex >= 0 ? currentAssemblyIndex : 0;
+    const nextIdx = (baseIdx + delta + orderedColorIds.length) % orderedColorIds.length;
+    setPinnedHighlightColor(orderedColorIds[nextIdx]);
+  };
+
+  const hasConnectivityWarning = connectivity.componentCount > 1;
+  const connectivityBadgeText =
+    connectivity.isolatedPinIds.length > 0
+      ? `${connectivity.isolatedPinIds.length} ${connectivity.isolatedPinIds.length === 1 ? 'suelta' : 'sueltas'}`
+      : `${connectivity.componentCount} piezas`;
+  const connectivityDetailText =
+    connectivity.isolatedPinIds.length > 0
+      ? `${connectivity.isolatedPinIds.length} ${connectivity.isolatedPinIds.length === 1 ? 'cuenta suelta sin vecinas' : 'cuentas sueltas sin vecinas'} (se soltaría al planchar)`
+      : `Diseño dividido en ${connectivity.componentCount} piezas separadas (${connectivity.detachedPinIds.length} cuentas desconectadas del cuerpo principal)`;
+
   return (
     <div ref={containerRef} className="canvas-stage">
       <TracingFloatingBar onChangeImage={onOpenTracingModal} />
 
       {pinnedColor && !isAdjustingTracing && (
         <div className="assembly-banner" role="status" aria-live="polite">
-          <span
-            className="bead-swatch bead-swatch-sm"
-            style={{ backgroundColor: pinnedColor.hex }}
-            aria-hidden="true"
-          />
-          <span>
-            Modo montaje: <strong>{pinnedColor.name}</strong> ({pinnedColor.code}) ·{' '}
-            {pinnedColorCount} {pinnedColorCount === 1 ? 'cuenta' : 'cuentas'}
-          </span>
-          <button type="button" className="assembly-clear-btn" onClick={clearHighlight}>
-            Quitar
+          <div className="assembly-banner-main">
+            <span
+              className="bead-swatch bead-swatch-sm"
+              style={{ backgroundColor: pinnedColor.hex }}
+              aria-hidden="true"
+            />
+            <span className="assembly-banner-text">
+              Modo montaje: <strong>{pinnedColor.name}</strong> ({pinnedColor.code}) ·{' '}
+              {pinnedColorCount} {pinnedColorCount === 1 ? 'cuenta' : 'cuentas'}
+              {orderedColorIds.length > 1 && currentAssemblyIndex >= 0 && (
+                <span className="assembly-step-meta">
+                  {' '}
+                  · {completedColorsCount}/{orderedColorIds.length} listos
+                </span>
+              )}
+            </span>
+          </div>
+
+          <div className="assembly-banner-actions">
+            {orderedColorIds.length > 1 && (
+              <button
+                type="button"
+                className="assembly-nav-btn"
+                aria-label="Color anterior en montaje"
+                title="Color anterior"
+                onClick={() => handleStepAssembly(-1)}
+              >
+                ◀
+              </button>
+            )}
+            <button
+              type="button"
+              className="assembly-done-btn"
+              onClick={() => {
+                if (pinnedHighlightColorId) {
+                  completeAndAdvanceAssembly(pinnedHighlightColorId, orderedColorIds);
+                }
+              }}
+            >
+              {remainingPendingAfterCurrent > 0 ? '✓ Hecho y siguiente' : '✓ Completar'}
+            </button>
+            {orderedColorIds.length > 1 && (
+              <button
+                type="button"
+                className="assembly-nav-btn"
+                aria-label="Siguiente color en montaje"
+                title="Siguiente color"
+                onClick={() => handleStepAssembly(1)}
+              >
+                ▶
+              </button>
+            )}
+            <button type="button" className="assembly-clear-btn" onClick={clearHighlight}>
+              Salir
+            </button>
+          </div>
+        </div>
+      )}
+
+      {highlightDisconnected && hasConnectivityWarning && !isAdjustingTracing && !pinnedColor && (
+        <div className="connectivity-banner" role="status" aria-live="polite">
+          <span>⚠ {connectivityDetailText}</span>
+          <button
+            type="button"
+            className="assembly-clear-btn"
+            onClick={() => setHighlightDisconnected(false)}
+          >
+            Ocultar
           </button>
         </div>
       )}
@@ -820,6 +943,22 @@ export function BoardCanvas({ onOpenTracingModal }: BoardCanvasProps) {
           |
         </span>
         <span className="status-dims">{dimsLabel}</span>
+        {hasConnectivityWarning && (
+          <>
+            <span className="status-sep" aria-hidden="true">
+              |
+            </span>
+            <button
+              type="button"
+              className={`connectivity-chip ${highlightDisconnected ? 'is-active' : ''}`}
+              aria-pressed={highlightDisconnected}
+              title={connectivityDetailText}
+              onClick={() => setHighlightDisconnected(!highlightDisconnected)}
+            >
+              ⚠ {connectivityBadgeText}
+            </button>
+          </>
+        )}
       </div>
 
       <div className="camera-controls" role="group" aria-label="Controles de zoom">

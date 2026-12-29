@@ -27,10 +27,14 @@ export function PaletteDock({ onOpenPaletteManager }: PaletteDockProps) {
   const availableColorsByPalette = usePaletteStore((s) => s.availableColorsByPalette);
   const onlyAvailableFilter = usePaletteStore((s) => s.onlyAvailableFilter);
   const pinnedHighlightColorId = usePaletteStore((s) => s.pinnedHighlightColorId);
+  const completedAssemblyColorIds = usePaletteStore((s) => s.completedAssemblyColorIds);
 
   const setOnlyAvailableFilter = usePaletteStore((s) => s.setOnlyAvailableFilter);
   const setHoveredHighlightColor = usePaletteStore((s) => s.setHoveredHighlightColor);
+  const setPinnedHighlightColor = usePaletteStore((s) => s.setPinnedHighlightColor);
   const togglePinnedHighlightColor = usePaletteStore((s) => s.togglePinnedHighlightColor);
+  const toggleAssemblyColorCompleted = usePaletteStore((s) => s.toggleAssemblyColorCompleted);
+  const resetAssemblyProgress = usePaletteStore((s) => s.resetAssemblyProgress);
 
   const [search, setSearch] = useState('');
   const [sortBy, setSortBy] = useState<CountSortMode>('count');
@@ -85,6 +89,22 @@ export function PaletteDock({ onOpenPaletteManager }: PaletteDockProps) {
   const totalBeads = Object.keys(beads).length;
   const occupancyPercent =
     board.pins.length > 0 ? Math.round((totalBeads / board.pins.length) * 100) : 0;
+
+  const completedSet = useMemo(
+    () => new Set(completedAssemblyColorIds),
+    [completedAssemblyColorIds],
+  );
+  const completedUsedColors = colorCounts.filter((entry) => completedSet.has(entry.color.id));
+  const completedBeadCount = completedUsedColors.reduce((sum, entry) => sum + entry.count, 0);
+  const assemblyPercent = totalBeads > 0 ? Math.round((completedBeadCount / totalBeads) * 100) : 0;
+
+  const handleStartGuidedAssembly = () => {
+    const firstPending = colorCounts.find((entry) => !completedSet.has(entry.color.id));
+    const target = firstPending ?? colorCounts[0];
+    if (!target) return;
+    setPinnedHighlightColor(target.color.id);
+    setMobileCountsOpen(false);
+  };
 
   const handleSelectColor = (colorId: string) => {
     setActiveColor(colorId);
@@ -228,6 +248,16 @@ export function PaletteDock({ onOpenPaletteManager }: PaletteDockProps) {
             <span className="occupancy-badge">{occupancyPercent}% placa</span>
           </div>
           <div className="used-colors-controls">
+            {colorCounts.length > 0 && !pinnedHighlightColorId && (
+              <button
+                type="button"
+                className="sort-pill-btn is-accent-pill"
+                title="Iniciar modo montaje guiado color a color"
+                onClick={handleStartGuidedAssembly}
+              >
+                Montar
+              </button>
+            )}
             {colorCounts.length > 1 && (
               <button
                 type="button"
@@ -249,6 +279,23 @@ export function PaletteDock({ onOpenPaletteManager }: PaletteDockProps) {
           </div>
         </div>
 
+        {completedUsedColors.length > 0 && (
+          <div className="assembly-progress-strip">
+            <div className="assembly-progress-head">
+              <span>
+                Montaje: <strong>{completedUsedColors.length}</strong>/{colorCounts.length} colores
+                ({assemblyPercent}%)
+              </span>
+              <button type="button" className="link-reset-btn" onClick={resetAssemblyProgress}>
+                Reiniciar
+              </button>
+            </div>
+            <div className="assembly-progress-track" aria-hidden="true">
+              <div className="assembly-progress-fill" style={{ width: `${assemblyPercent}%` }} />
+            </div>
+          </div>
+        )}
+
         {colorCounts.length === 0 ? (
           <p className="empty-hint">
             Toca o arrastra sobre los pivotes para empezar. Luego pulsa un color aquí para
@@ -258,12 +305,27 @@ export function PaletteDock({ onOpenPaletteManager }: PaletteDockProps) {
           <ul className="used-color-list" onMouseLeave={() => setHoveredHighlightColor(null)}>
             {colorCounts.map(({ color, count }) => {
               const isPinned = pinnedHighlightColorId === color.id;
+              const isCompleted = completedSet.has(color.id);
               return (
                 <li
                   key={color.id}
-                  className={`used-color-item ${isPinned ? 'is-pinned' : ''}`}
+                  className={`used-color-item ${isPinned ? 'is-pinned' : ''} ${isCompleted ? 'is-completed' : ''}`}
                   onMouseEnter={() => setHoveredHighlightColor(color.id)}
                 >
+                  <button
+                    type="button"
+                    className={`assembly-check-btn ${isCompleted ? 'is-checked' : ''}`}
+                    aria-pressed={isCompleted}
+                    aria-label={
+                      isCompleted
+                        ? `Marcar ${color.name} como pendiente`
+                        : `Marcar ${color.name} como montado`
+                    }
+                    title={isCompleted ? 'Marcar como pendiente' : 'Marcar color como ya montado'}
+                    onClick={() => toggleAssemblyColorCompleted(color.id)}
+                  >
+                    {isCompleted ? '✓' : ''}
+                  </button>
                   <button
                     type="button"
                     className="used-color-row"

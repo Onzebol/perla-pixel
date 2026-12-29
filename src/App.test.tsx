@@ -264,4 +264,31 @@ describe('App — editor interactivo, selector de bases y paletas', () => {
     expect(useEditorStore.getState().beadSize).toBe('maxi');
     expect(useEditorStore.getState().beads).toEqual({ '2,2': '05' });
   });
+
+  it('ofrece montaje guiado paso a paso, guías 5×5 con coordenadas y aviso de cuentas sueltas', async () => {
+    const user = userEvent.setup();
+    useEditorStore.getState().changeBoard({ kind: 'square-small' }, 'clear');
+    // 2 cuentas juntas rojas + 1 cuenta suelta azul aislada
+    useEditorStore.getState().paintPins(['3,3', '4,3'], '05');
+    useEditorStore.getState().paintPins(['10,10'], '08');
+
+    render(<App />);
+
+    // Activar guías 5x5 con coordenadas
+    await user.click(screen.getByRole('button', { name: 'Guías 5×5' }));
+    expect(useEditorStore.getState().showGuides).toBe(true);
+
+    // Chip de cuenta suelta visible y clicable
+    const looseBtn = screen.getByRole('button', { name: /1 suelta/i });
+    await user.click(looseBtn);
+    expect(useEditorStore.getState().highlightDisconnected).toBe(true);
+    expect(screen.getByText(/1 cuenta suelta sin vecinas/i)).toBeInTheDocument();
+
+    // Iniciar modo montaje guiado -> empieza en Rojo (2 cuentas) y avanza a Azul al completar
+    await user.click(screen.getByRole('button', { name: 'Montar' }));
+    expect(usePaletteStore.getState().pinnedHighlightColorId).toBe('05');
+    await user.click(screen.getByRole('button', { name: /Hecho y siguiente/i }));
+    expect(usePaletteStore.getState().completedAssemblyColorIds).toContain('05');
+    expect(usePaletteStore.getState().pinnedHighlightColorId).toBe('08');
+  });
 });

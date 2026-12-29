@@ -396,3 +396,91 @@ export function centerBeadsOnBoard(board: BoardSpec, beads: BeadMap): Record<str
 
   return shiftBeadsOnBoard(board, beads, dx, dy);
 }
+
+export interface BeadConnectivityReport {
+  /** Número total de piezas independientes conectadas entre sí (0 vacía, 1 todo unido). */
+  readonly componentCount: number;
+  /** Cuentas totalmente aisladas (0 vecinas pintadas): se soltarán seguro al planchar. */
+  readonly isolatedPinIds: readonly string[];
+  /** Cuentas en piezas secundarias separadas del cuerpo principal. */
+  readonly detachedPinIds: readonly string[];
+  /** Unión de todas las cuentas que conviene revisar antes de planchar. */
+  readonly warningPinIds: readonly string[];
+}
+
+/**
+ * Analiza si todas las cuentas pintadas forman una sola pieza conexa sobre el grafo
+ * `neighbors` de la base, o si hay cuentas sueltas / islas separadas que se soltarían al planchar.
+ */
+export function analyzeBeadConnectivity(board: BoardSpec, beads: BeadMap): BeadConnectivityReport {
+  const paintedIds = Object.keys(beads).filter((id) => board.pinById.has(id));
+  if (paintedIds.length === 0) {
+    return {
+      componentCount: 0,
+      isolatedPinIds: [],
+      detachedPinIds: [],
+      warningPinIds: [],
+    };
+  }
+
+  const paintedSet = new Set(paintedIds);
+  const visited = new Set<string>();
+  const components: string[][] = [];
+
+  for (const startId of paintedIds) {
+    if (visited.has(startId)) continue;
+    const comp: string[] = [];
+    const queue: string[] = [startId];
+    visited.add(startId);
+    let head = 0;
+
+    while (head < queue.length) {
+      const currentId = queue[head++];
+      comp.push(currentId);
+      const pin = board.pinById.get(currentId);
+      if (!pin) continue;
+      for (const neighborId of pin.neighbors) {
+        if (paintedSet.has(neighborId) && !visited.has(neighborId)) {
+          visited.add(neighborId);
+          queue.push(neighborId);
+        }
+      }
+    }
+    components.push(comp);
+  }
+
+  if (components.length <= 1) {
+    return {
+      componentCount: components.length,
+      isolatedPinIds: [],
+      detachedPinIds: [],
+      warningPinIds: [],
+    };
+  }
+
+  // Sort components descending so index 0 is the main connected body
+  components.sort((a, b) => b.length - a.length);
+
+  const isolatedPinIds: string[] = [];
+  for (const comp of components) {
+    if (comp.length === 1) {
+      isolatedPinIds.push(comp[0]);
+    }
+  }
+
+  const detachedPinIds: string[] = [];
+  for (let i = 1; i < components.length; i++) {
+    for (const id of components[i]) {
+      detachedPinIds.push(id);
+    }
+  }
+
+  const warningSet = new Set<string>([...isolatedPinIds, ...detachedPinIds]);
+
+  return {
+    componentCount: components.length,
+    isolatedPinIds,
+    detachedPinIds,
+    warningPinIds: Array.from(warningSet),
+  };
+}

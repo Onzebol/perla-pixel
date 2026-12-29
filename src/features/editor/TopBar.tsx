@@ -41,6 +41,7 @@ export function TopBar({
   const beadCount = useEditorStore((s) => Object.keys(s.beads).length);
   const viewMode = useEditorStore((s) => s.viewMode);
   const showSymbols = useEditorStore((s) => s.showSymbols);
+  const showGuides = useEditorStore((s) => s.showGuides);
   const canUndo = useEditorStore((s) => s.past.length > 0);
   const canRedo = useEditorStore((s) => s.future.length > 0);
   const hasTracingImage = useTracingStore((s) => s.image !== null);
@@ -48,6 +49,7 @@ export function TopBar({
 
   const setViewMode = useEditorStore((s) => s.setViewMode);
   const setShowSymbols = useEditorStore((s) => s.setShowSymbols);
+  const setShowGuides = useEditorStore((s) => s.setShowGuides);
   const undo = useEditorStore((s) => s.undo);
   const redo = useEditorStore((s) => s.redo);
   const { canInstall, promptInstall } = usePwaInstall();
@@ -124,6 +126,16 @@ export function TopBar({
         >
           Símbolos
         </button>
+
+        <button
+          type="button"
+          className={`pill-toggle ${showGuides ? 'is-active' : ''}`}
+          aria-pressed={showGuides}
+          title="Mostrar coordenadas (1, 2, 3...) y guías cada 5 pivotes"
+          onClick={() => setShowGuides(!showGuides)}
+        >
+          Guías 5×5
+        </button>
       </div>
 
       <div className="top-bar-right">
@@ -197,10 +209,10 @@ export function TopBar({
         <div className="mobile-view-menu-wrap" ref={menuRef}>
           <button
             type="button"
-            className={`icon-action-btn mobile-view-btn ${mobileMenuOpen || showSymbols ? 'is-highlighted' : ''}`}
+            className={`icon-action-btn mobile-view-btn ${mobileMenuOpen || showSymbols || showGuides ? 'is-highlighted' : ''}`}
             aria-label="Opciones de vista"
             aria-expanded={mobileMenuOpen}
-            title="Opciones de vista y símbolos"
+            title="Opciones de vista, símbolos y guías"
             onClick={() => setMobileMenuOpen((v) => !v)}
           >
             <ViewOptionsIcon className="btn-icon" />
@@ -229,6 +241,14 @@ export function TopBar({
                 onClick={() => setShowSymbols(!showSymbols)}
               >
                 {showSymbols ? 'Ocultar símbolos y códigos' : 'Mostrar símbolos y códigos'}
+              </button>
+              <button
+                type="button"
+                className={`pill-toggle popover-symbols-btn ${showGuides ? 'is-active' : ''}`}
+                aria-pressed={showGuides}
+                onClick={() => setShowGuides(!showGuides)}
+              >
+                {showGuides ? 'Ocultar coordenadas y guías 5×5' : 'Mostrar coordenadas y guías 5×5'}
               </button>
             </div>
           )}

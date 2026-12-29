@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createBoard } from '../boards';
 import {
   adaptDrawingToBoard,
+  analyzeBeadConnectivity,
   centerBeadsOnBoard,
   floodFillPinIds,
   getCirclePinIds,
@@ -152,5 +153,45 @@ describe('domain/drawing — operaciones puras de dibujo', () => {
       '6,7': '05',
       '7,7': '05',
     });
+  });
+
+  it('detecta cuentas sueltas e islas desconectadas antes de planchar en cualquier geometría', () => {
+    const square = createBoard({ kind: 'square-small' });
+
+    // Placa vacía -> 0 componentes
+    expect(analyzeBeadConnectivity(square, {})).toEqual({
+      componentCount: 0,
+      isolatedPinIds: [],
+      detachedPinIds: [],
+      warningPinIds: [],
+    });
+
+    // Una sola pieza conexa de 3 cuentas -> sin avisos
+    expect(analyzeBeadConnectivity(square, { '3,3': '05', '4,3': '05', '4,4': '08' })).toEqual({
+      componentCount: 1,
+      isolatedPinIds: [],
+      detachedPinIds: [],
+      warningPinIds: [],
+    });
+
+    // Cuerpo principal (3 cuentas) + isla de 2 cuentas + 1 cuenta aislada
+    const report = analyzeBeadConnectivity(square, {
+      '2,2': '05',
+      '3,2': '05',
+      '4,2': '05',
+      '8,8': '08',
+      '9,8': '08',
+      '12,12': '03',
+    });
+    expect(report.componentCount).toBe(3);
+    expect(report.isolatedPinIds).toEqual(['12,12']);
+    expect([...report.detachedPinIds].sort()).toEqual(['12,12', '8,8', '9,8']);
+    expect([...report.warningPinIds].sort()).toEqual(['12,12', '8,8', '9,8']);
+
+    // También funciona en placas hexagonales (6 vecinos por pivote)
+    const hex = createBoard({ kind: 'hex-small' });
+    const hexReport = analyzeBeadConnectivity(hex, { '0,0': '05', '1,0': '05', '-4,4': '08' });
+    expect(hexReport.componentCount).toBe(2);
+    expect(hexReport.isolatedPinIds).toEqual(['-4,4']);
   });
 });

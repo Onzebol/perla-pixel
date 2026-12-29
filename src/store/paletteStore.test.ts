@@ -90,4 +90,25 @@ describe('store/paletteStore', () => {
     store.togglePinnedHighlightColor('05');
     expect(getEffectiveHighlightColorId(usePaletteStore.getState())).toBeNull();
   });
+
+  it('permite llevar el checklist paso a paso en modo montaje y avanzar al siguiente color pendiente', () => {
+    const store = usePaletteStore.getState();
+    const order = ['05', '08', '03'];
+
+    store.setPinnedHighlightColor('05');
+    const next1 = store.completeAndAdvanceAssembly('05', order);
+    expect(next1).toBe('08');
+    expect(usePaletteStore.getState().completedAssemblyColorIds).toEqual(['05']);
+    expect(usePaletteStore.getState().pinnedHighlightColorId).toBe('08');
+
+    // Marcar manualmente '03' como hecho hace que al completar '08' termine todo el montaje
+    usePaletteStore.getState().toggleAssemblyColorCompleted('03');
+    const next2 = usePaletteStore.getState().completeAndAdvanceAssembly('08', order);
+    expect(next2).toBeNull();
+    expect(usePaletteStore.getState().completedAssemblyColorIds).toHaveLength(3);
+    expect(usePaletteStore.getState().pinnedHighlightColorId).toBeNull();
+
+    usePaletteStore.getState().resetAssemblyProgress();
+    expect(usePaletteStore.getState().completedAssemblyColorIds).toEqual([]);
+  });
 });

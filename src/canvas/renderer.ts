@@ -24,6 +24,7 @@ export interface RenderBoardOptions {
   readonly viewportHeight: number;
   readonly viewMode: ViewMode;
   readonly showSymbols: boolean;
+  readonly showGuides?: boolean;
   readonly symmetry: SymmetryMode;
   readonly hoverPins?: readonly Pin[];
   readonly previewPinIds?: readonly string[];
@@ -31,6 +32,8 @@ export interface RenderBoardOptions {
   readonly isEraserActive?: boolean;
   /** Cuando está activo (modo montaje), destaca este color y atenúa el resto. */
   readonly highlightedColorId?: string | null;
+  /** Cuentas sueltas o desconectadas a resaltar con halo de aviso antes de planchar. */
+  readonly warningPinIds?: ReadonlySet<string> | null;
   /** Imagen de referencia de fondo para calcar (dibujada detrás de pivotes y cuentas). */
   readonly tracingLayer?: TracingLayerOptions | null;
 }
@@ -149,6 +152,147 @@ function drawBoardBackdrop(ctx: CanvasRenderingContext2D, board: BoardSpec, came
     ctx.fill();
     ctx.shadowColor = 'transparent';
     ctx.stroke();
+  }
+
+  ctx.restore();
+}
+
+function drawCoordinateGuideLines(ctx: CanvasRenderingContext2D, board: BoardSpec, camera: Camera) {
+  const { bounds } = board;
+  ctx.save();
+  ctx.strokeStyle = 'rgba(15, 118, 110, 0.24)';
+  ctx.lineWidth = 1;
+
+  if (board.cols !== undefined && board.rows !== undefined) {
+    const topY = worldToScreen(camera, 0, bounds.minY - 0.5).y;
+    const bottomY = worldToScreen(camera, 0, bounds.maxY + 0.5).y;
+    const leftX = worldToScreen(camera, bounds.minX - 0.5, 0).x;
+    const rightX = worldToScreen(camera, bounds.maxX + 0.5, 0).x;
+
+    for (let col = 5; col < board.cols; col += 5) {
+      if (board.plateSize && col % board.plateSize === 0) continue;
+      const sx = worldToScreen(camera, col - 0.5, 0).x;
+      ctx.beginPath();
+      ctx.moveTo(sx, topY);
+      ctx.lineTo(sx, bottomY);
+      ctx.stroke();
+    }
+
+    for (let row = 5; row < board.rows; row += 5) {
+      if (board.plateSize && row % board.plateSize === 0) continue;
+      const sy = worldToScreen(camera, 0, row - 0.5).y;
+      ctx.beginPath();
+      ctx.moveTo(leftX, sy);
+      ctx.lineTo(rightX, sy);
+      ctx.stroke();
+    }
+  } else if (board.geometry === 'circle') {
+    const center = worldToScreen(camera, bounds.centerX, bounds.centerY);
+    const maxRing = Math.round(bounds.width / 2);
+    for (let ring = 5; ring <= maxRing; ring += 5) {
+      ctx.beginPath();
+      ctx.arc(center.x, center.y, ring * camera.scale, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    const outerR = (maxRing + 0.35) * camera.scale;
+    ctx.setLineDash([4, 4]);
+    for (let i = 0; i < 3; i++) {
+      const angle = (Math.PI / 3) * i;
+      ctx.beginPath();
+      ctx.moveTo(center.x - outerR * Math.cos(angle), center.y - outerR * Math.sin(angle));
+      ctx.lineTo(center.x + outerR * Math.cos(angle), center.y + outerR * Math.sin(angle));
+      ctx.stroke();
+    }
+    ctx.setLineDash([]);
+  } else {
+    // Hexagonal or star boards: subtle center crosshairs
+    const center = worldToScreen(camera, bounds.centerX, bounds.centerY);
+    const top = worldToScreen(camera, bounds.centerX, bounds.minY - 0.5).y;
+    const bottom = worldToScreen(camera, bounds.centerX, bounds.maxY + 0.5).y;
+    const left = worldToScreen(camera, bounds.minX - 0.5, bounds.centerY).x;
+    const right = worldToScreen(camera, bounds.maxX + 0.5, bounds.centerY).x;
+    ctx.setLineDash([4, 4]);
+    ctx.beginPath();
+    ctx.moveTo(center.x, top);
+    ctx.lineTo(center.x, bottom);
+    ctx.moveTo(left, center.y);
+    ctx.lineTo(right, center.y);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
+  ctx.restore();
+}
+
+function drawCoordinateLabels(ctx: CanvasRenderingContext2D, board: BoardSpec, camera: Camera) {
+  const { bounds } = board;
+  const scale = camera.scale;
+  if (scale < 5) return;
+
+  const fontSize = Math.max(9, Math.min(12, Math.round(scale * 0.42)));
+  const step = scale >= 16 ? 1 : scale >= 8 ? 5 : 10;
+
+  ctx.save();
+
+  if (board.cols !== undefined && board.rows !== undefined) {
+    const labelOffsetPx = Math.max(12, Math.min(20, scale * 0.95));
+    const topY = worldToScreen(camera, 0, bounds.minY - 0.68).y - labelOffsetPx * 0.45;
+    const leftX = worldToScreen(camera, bounds.minX - 0.68, 0).x - labelOffsetPx * 0.45;
+
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'bottom';
+    for (let col = 0; col < board.cols; col++) {
+      const num = col + 1;
+      const isMajor = num % 5 === 0;
+      if (step > 1 && num !== 1 && num % step !== 0) continue;
+      const sx = worldToScreen(camera, col, 0).x;
+      ctx.font = `${isMajor ? 700 : 500} ${fontSize}px system-ui, -apple-system, sans-serif`;
+      ctx.fillStyle = isMajor ? '#0F766E' : '#64748B';
+      ctx.fillText(String(num), sx, topY);
+    }
+
+    ctx.textAlign = 'right';
+    ctx.textBaseline = 'middle';
+    for (let row = 0; row < board.rows; row++) {
+      const num = row + 1;
+      const isMajor = num % 5 === 0;
+      if (step > 1 && num !== 1 && num % step !== 0) continue;
+      const sy = worldToScreen(camera, 0, row).y;
+      ctx.font = `${isMajor ? 700 : 500} ${fontSize}px system-ui, -apple-system, sans-serif`;
+      ctx.fillStyle = isMajor ? '#0F766E' : '#64748B';
+      ctx.fillText(String(num), leftX, sy);
+    }
+  } else if (board.geometry === 'circle') {
+    const maxRing = Math.round(bounds.width / 2);
+    ctx.font = `700 ${fontSize}px system-ui, -apple-system, sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    for (let ring = 5; ring <= maxRing; ring += 5) {
+      const pt = worldToScreen(camera, bounds.centerX, bounds.centerY - ring);
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.9)';
+      ctx.strokeText(`R${ring}`, pt.x, pt.y);
+      ctx.fillStyle = '#0F766E';
+      ctx.fillText(`R${ring}`, pt.x, pt.y);
+    }
+  } else {
+    // Hex / Star: label distinct horizontal rows on left border
+    const uniqueYs = Array.from(new Set(board.pins.map((p) => Math.round(p.y * 1000) / 1000))).sort(
+      (a, b) => a - b,
+    );
+    const labelOffsetPx = Math.max(12, Math.min(20, scale * 0.95));
+    const leftX = worldToScreen(camera, bounds.minX - 0.85, 0).x - labelOffsetPx * 0.35;
+    ctx.textAlign = 'right';
+    ctx.textBaseline = 'middle';
+    for (let i = 0; i < uniqueYs.length; i++) {
+      const num = i + 1;
+      const isMajor = num % 5 === 0;
+      if (step > 1 && num !== 1 && num % step !== 0) continue;
+      const sy = worldToScreen(camera, 0, uniqueYs[i]).y;
+      ctx.font = `${isMajor ? 700 : 500} ${fontSize}px system-ui, -apple-system, sans-serif`;
+      ctx.fillStyle = isMajor ? '#0F766E' : '#64748B';
+      ctx.fillText(String(num), leftX, sy);
+    }
   }
 
   ctx.restore();
@@ -531,12 +675,14 @@ export function renderBoard(ctx: CanvasRenderingContext2D, options: RenderBoardO
     viewportHeight,
     viewMode,
     showSymbols,
+    showGuides = false,
     symmetry,
     hoverPins = [],
     previewPinIds = [],
     previewColorHex = null,
     isEraserActive = false,
     highlightedColorId = null,
+    warningPinIds = null,
     tracingLayer = null,
   } = options;
 
@@ -548,6 +694,11 @@ export function renderBoard(ctx: CanvasRenderingContext2D, options: RenderBoardO
   // Tracing reference image behind pegs and beads
   if (tracingLayer) {
     drawTracingLayer(ctx, tracingLayer, camera);
+  }
+
+  // Optional 5x5 coordinate grid lines behind pins
+  if (showGuides) {
+    drawCoordinateGuideLines(ctx, board, camera);
   }
 
   // Visible world bounds for culling on large boards
@@ -607,6 +758,37 @@ export function renderBoard(ctx: CanvasRenderingContext2D, options: RenderBoardO
 
   // Multi-plate 29x29 join guides
   drawMultiPlateGuides(ctx, board, camera);
+
+  // Optional edge coordinate numbers (1, 2, 3...)
+  if (showGuides) {
+    drawCoordinateLabels(ctx, board, camera);
+  }
+
+  // Disconnected / isolated bead warnings
+  if (warningPinIds && warningPinIds.size > 0) {
+    ctx.save();
+    const factor = viewMode === 'ironed' ? 0.51 : viewMode === 'flat' ? 0.49 : 0.51;
+    for (const id of warningPinIds) {
+      const pin = board.pinById.get(id);
+      if (!pin) continue;
+      if (pin.x < cullMinX || pin.x > cullMaxX || pin.y < cullMinY || pin.y > cullMaxY) {
+        continue;
+      }
+      const sx = camera.offsetX + pin.x * scale;
+      const sy = camera.offsetY + pin.y * scale;
+
+      traceBeadOutlinePath(ctx, sx, sy, scale, viewMode, isRectangularGrid, factor);
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.94)';
+      ctx.lineWidth = Math.max(3, scale * 0.14);
+      ctx.stroke();
+
+      traceBeadOutlinePath(ctx, sx, sy, scale, viewMode, isRectangularGrid, factor);
+      ctx.strokeStyle = '#EA580C';
+      ctx.lineWidth = Math.max(1.8, scale * 0.085);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
 
   // Live symmetry axis guides
   drawSymmetryAxes(ctx, board, camera, symmetry);

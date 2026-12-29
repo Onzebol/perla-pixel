@@ -465,16 +465,74 @@
   transform: translateX(-50%);
   display: inline-flex;
   align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
   gap: 0.5rem;
   max-width: calc(100% - 1.5rem);
-  padding: 0.38rem 0.5rem 0.38rem 0.65rem;
-  background: rgba(255, 255, 255, 0.96);
-  backdrop-filter: blur(6px);
-  border: 1px solid var(--accent);
-  border-radius: 999px;
-  box-shadow: 0 6px 18px rgba(15, 23, 42, 0.12);
+  padding: 0.4rem 0.55rem 0.4rem 0.7rem;
+  background: rgba(255, 255, 255, 0.97);
+  backdrop-filter: blur(8px);
+  border: 1.5px solid var(--accent);
+  border-radius: 16px;
+  box-shadow: 0 8px 22px rgba(15, 23, 42, 0.14);
   font-size: 0.8rem;
   z-index: 15;
+}
+
+.assembly-banner-main {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-width: 0;
+}
+
+.assembly-banner-text {
+  line-height: 1.25;
+}
+
+.assembly-step-meta {
+  color: var(--ink-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.assembly-banner-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.28rem;
+  flex-shrink: 0;
+}
+
+.assembly-nav-btn {
+  width: 26px;
+  height: 26px;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-subtle);
+  color: var(--ink-primary);
+  font-size: 0.72rem;
+  cursor: pointer;
+}
+
+.assembly-nav-btn:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.assembly-done-btn {
+  border: none;
+  background: var(--accent);
+  color: #ffffff;
+  border-radius: 999px;
+  padding: 0.26rem 0.68rem;
+  font-size: 0.75rem;
+  font-weight: 650;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.assembly-done-btn:hover {
+  background: var(--accent-hover);
 }
 
 .assembly-clear-btn {
@@ -482,7 +540,7 @@
   background: var(--accent-soft);
   color: var(--accent);
   border-radius: 999px;
-  padding: 0.22rem 0.6rem;
+  padding: 0.24rem 0.6rem;
   font-size: 0.75rem;
   font-weight: 650;
   cursor: pointer;
@@ -490,6 +548,46 @@
 
 .assembly-clear-btn:hover {
   background: var(--accent);
+  color: #ffffff;
+}
+
+.connectivity-banner {
+  position: absolute;
+  top: 0.75rem;
+  left: 50%;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  max-width: calc(100% - 1.5rem);
+  padding: 0.42rem 0.55rem 0.42rem 0.8rem;
+  background: #fff7ed;
+  border: 1.5px solid #ea580c;
+  color: #9a3412;
+  border-radius: 999px;
+  box-shadow: 0 8px 20px rgba(15, 23, 42, 0.12);
+  font-size: 0.78rem;
+  font-weight: 600;
+  z-index: 15;
+}
+
+.connectivity-chip {
+  pointer-events: auto;
+  border: 1px solid #fdba74;
+  background: #fff7ed;
+  color: #c2410c;
+  border-radius: 999px;
+  padding: 0.12rem 0.5rem;
+  font-size: 0.73rem;
+  font-weight: 650;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.connectivity-chip:hover,
+.connectivity-chip.is-active {
+  background: #ea580c;
+  border-color: #ea580c;
   color: #ffffff;
 }
 
@@ -683,11 +781,91 @@
   border-color: var(--border-strong);
 }
 
+.sort-pill-btn.is-accent-pill {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent);
+  font-weight: 650;
+}
+
+.sort-pill-btn.is-accent-pill:hover {
+  background: var(--accent);
+  color: #ffffff;
+}
+
+.assembly-progress-strip {
+  display: flex;
+  flex-direction: column;
+  gap: 0.28rem;
+  padding: 0.42rem 0.52rem;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.assembly-progress-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+  font-size: 0.73rem;
+  color: var(--ink-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.assembly-progress-track {
+  height: 5px;
+  border-radius: 999px;
+  background: #e2e8f0;
+  overflow: hidden;
+}
+
+.assembly-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--accent);
+  transition: width 0.2s ease;
+}
+
+.assembly-check-btn {
+  flex-shrink: 0;
+  width: 20px;
+  height: 20px;
+  margin-left: 0.15rem;
+  border-radius: 6px;
+  border: 1.5px solid var(--border-strong);
+  background: var(--bg-panel);
+  color: transparent;
+  font-size: 0.72rem;
+  font-weight: 800;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.assembly-check-btn:hover {
+  border-color: var(--accent);
+}
+
+.assembly-check-btn.is-checked {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #ffffff;
+}
+
 .used-color-item {
   display: flex;
   align-items: center;
   gap: 0.2rem;
   border-radius: var(--radius-sm);
+}
+
+.used-color-item.is-completed .used-color-name,
+.used-color-item.is-completed .used-color-count {
+  text-decoration: line-through;
+  opacity: 0.55;
 }
 
 .used-color-item.is-pinned {

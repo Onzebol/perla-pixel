@@ -52,6 +52,7 @@ export interface PaletteState {
   onlyAvailableFilter: boolean;
   hoveredHighlightColorId: string | null;
   pinnedHighlightColorId: string | null;
+  completedAssemblyColorIds: string[];
 
   setActivePalette: (paletteId: string) => void;
   setOnlyAvailableFilter: (onlyAvailable: boolean) => void;
@@ -66,7 +67,14 @@ export interface PaletteState {
   deleteCustomPalette: (paletteId: string) => void;
 
   setHoveredHighlightColor: (colorId: string | null) => void;
+  setPinnedHighlightColor: (colorId: string | null) => void;
   togglePinnedHighlightColor: (colorId: string) => void;
+  toggleAssemblyColorCompleted: (colorId: string) => void;
+  completeAndAdvanceAssembly: (
+    currentColorId: string,
+    orderedColorIds: readonly string[],
+  ) => string | null;
+  resetAssemblyProgress: () => void;
   clearHighlight: () => void;
 
   resetPalettes: () => void;
@@ -146,6 +154,7 @@ function createInitialState(useStorage: boolean) {
       typeof persisted.onlyAvailableFilter === 'boolean' ? persisted.onlyAvailableFilter : true,
     hoveredHighlightColorId: null as string | null,
     pinnedHighlightColorId: null as string | null,
+    completedAssemblyColorIds: [] as string[],
   };
 }
 
@@ -166,6 +175,7 @@ export const usePaletteStore = create<PaletteState>((set, get) => ({
       activePaletteId: paletteId,
       hoveredHighlightColorId: null,
       pinnedHighlightColorId: null,
+      completedAssemblyColorIds: [],
     });
     persistFromState(get());
   },
@@ -317,10 +327,53 @@ export const usePaletteStore = create<PaletteState>((set, get) => ({
 
   setHoveredHighlightColor: (hoveredHighlightColorId) => set({ hoveredHighlightColorId }),
 
+  setPinnedHighlightColor: (pinnedHighlightColorId) =>
+    set({ pinnedHighlightColorId, hoveredHighlightColorId: null }),
+
   togglePinnedHighlightColor: (colorId) =>
     set((state) => ({
       pinnedHighlightColorId: state.pinnedHighlightColorId === colorId ? null : colorId,
     })),
+
+  toggleAssemblyColorCompleted: (colorId) =>
+    set((state) => {
+      const exists = state.completedAssemblyColorIds.includes(colorId);
+      return {
+        completedAssemblyColorIds: exists
+          ? state.completedAssemblyColorIds.filter((id) => id !== colorId)
+          : [...state.completedAssemblyColorIds, colorId],
+      };
+    }),
+
+  completeAndAdvanceAssembly: (currentColorId, orderedColorIds) => {
+    const state = get();
+    const completedSet = new Set(state.completedAssemblyColorIds);
+    completedSet.add(currentColorId);
+    const nextCompleted = Array.from(completedSet);
+
+    const currentIdx = orderedColorIds.indexOf(currentColorId);
+    let nextPending: string | null = null;
+
+    if (orderedColorIds.length > 0) {
+      for (let offset = 1; offset <= orderedColorIds.length; offset++) {
+        const candidate =
+          orderedColorIds[(Math.max(0, currentIdx) + offset) % orderedColorIds.length];
+        if (!completedSet.has(candidate)) {
+          nextPending = candidate;
+          break;
+        }
+      }
+    }
+
+    set({
+      completedAssemblyColorIds: nextCompleted,
+      pinnedHighlightColorId: nextPending,
+      hoveredHighlightColorId: null,
+    });
+    return nextPending;
+  },
+
+  resetAssemblyProgress: () => set({ completedAssemblyColorIds: [] }),
 
   clearHighlight: () => set({ hoveredHighlightColorId: null, pinnedHighlightColorId: null }),
 

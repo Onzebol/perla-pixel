@@ -68,6 +68,8 @@ export interface EditorState {
   symmetry: SymmetryMode;
   viewMode: ViewMode;
   showSymbols: boolean;
+  showGuides: boolean;
+  highlightDisconnected: boolean;
   activeColorId: string;
   past: BeadMap[];
   future: BeadMap[];
@@ -78,6 +80,8 @@ export interface EditorState {
   setSymmetry: (symmetry: SymmetryMode) => void;
   setViewMode: (viewMode: ViewMode) => void;
   setShowSymbols: (show: boolean) => void;
+  setShowGuides: (show: boolean) => void;
+  setHighlightDisconnected: (highlight: boolean) => void;
   setActiveColor: (colorId: string) => void;
   setBeadSize: (beadSize: BeadSize) => void;
 
@@ -121,6 +125,8 @@ function createInitialState() {
     symmetry: 'none' as SymmetryMode,
     viewMode: 'realistic' as ViewMode,
     showSymbols: false,
+    showGuides: false,
+    highlightDisconnected: false,
     activeColorId: DEFAULT_COLOR_ID,
     past: [] as BeadMap[],
     future: [] as BeadMap[],
@@ -136,6 +142,8 @@ export const useEditorStore = create<EditorState>((set, get) => ({
   setSymmetry: (symmetry) => set({ symmetry }),
   setViewMode: (viewMode) => set({ viewMode }),
   setShowSymbols: (showSymbols) => set({ showSymbols }),
+  setShowGuides: (showGuides) => set({ showGuides }),
+  setHighlightDisconnected: (highlightDisconnected) => set({ highlightDisconnected }),
   setActiveColor: (activeColorId) => set({ activeColorId }),
   setBeadSize: (beadSize) => set({ beadSize }),
 
@@ -304,6 +312,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
       beads: {},
       past: pushPast(state.past, state.beads),
       future: [],
+      highlightDisconnected: false,
       _strokeBase: null,
     });
   },
